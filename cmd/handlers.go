@@ -425,6 +425,10 @@ func initHandlers(g *fastglue.Fastglue, hub *ws.Hub) {
 	g.GET("/webhooks/messenger/{inbox_id}", rateLimit(handleMessengerWebhookVerify, "public"))
 	g.POST("/webhooks/messenger/{inbox_id}", handleMessengerWebhookEvent)
 
+	// LINE OA (888crm). X-Line-Signature channel-secret verification
+	// in the handler; empty-events verification ping acked there.
+	g.POST("/webhooks/line/{inbox_id}", handleLineWebhookEvent)
+
 	g.GET("/api/v1/whatsapp/contacts/{contact_id}/open-conversation", perm(handleGetWhatsAppOpenConversation, "conversations:read"))
 
 	// WhatsApp templates.

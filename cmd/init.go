@@ -33,12 +33,14 @@ import (
 	"github.com/abhinavxd/libredesk/internal/importer"
 	"github.com/abhinavxd/libredesk/internal/inbox"
 	"github.com/abhinavxd/libredesk/internal/inbox/channel/email"
+	lineChannel "github.com/abhinavxd/libredesk/internal/inbox/channel/line"
 	"github.com/abhinavxd/libredesk/internal/inbox/channel/livechat"
 	"github.com/abhinavxd/libredesk/internal/inbox/channel/livechat/proactive"
 	messengerChannel "github.com/abhinavxd/libredesk/internal/inbox/channel/messenger"
 	telegramChannel "github.com/abhinavxd/libredesk/internal/inbox/channel/telegram"
 	whatsappChannel "github.com/abhinavxd/libredesk/internal/inbox/channel/whatsapp"
 	imodels "github.com/abhinavxd/libredesk/internal/inbox/models"
+	"github.com/abhinavxd/libredesk/internal/line"
 	"github.com/abhinavxd/libredesk/internal/macro"
 	"github.com/abhinavxd/libredesk/internal/media"
 	fs "github.com/abhinavxd/libredesk/internal/media/stores/localfs"
@@ -886,6 +888,36 @@ func initMessengerInbox(inboxRecord imodels.Inbox, sourceUpdater whatsappChannel
 	return inb, nil
 }
 
+// initLineInbox initializes a LINE Official Account inbox (888crm).
+// Webhook handling uses app.lineClient; the reply-token store is the
+// conversation manager (passed as sourceUpdater, type-asserted).
+func initLineInbox(inboxRecord imodels.Inbox, sourceUpdater whatsappChannel.SourceIDUpdater, authStatusHook email.AuthStatusCallback) (inbox.Inbox, error) {
+	lo := initLogger("line_inbox")
+	var config lineChannel.Config
+	if err := json.Unmarshal(inboxRecord.Config, &config); err != nil {
+		return nil, fmt.Errorf("unmarshalling line config for inbox %q: %w", inboxRecord.Name, err)
+	}
+	tokenStore, ok := sourceUpdater.(lineChannel.TokenStore)
+	if !ok {
+		return nil, fmt.Errorf("initializing `%s` inbox: `%s` error: reply token store unavailable", inboxRecord.Channel, inboxRecord.Name)
+	}
+	inb, err := lineChannel.New(lineChannel.Opts{
+		ID:            inboxRecord.ID,
+		Name:          inboxRecord.Name,
+		Config:        config,
+		Client:        line.New(lo),
+		Lo:            lo,
+		SourceUpdater: sourceUpdater,
+		TokenStore:    tokenStore,
+		AuthStatus:    authStatusHook,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("initializing `%s` inbox: `%s` error: %w", inboxRecord.Channel, inboxRecord.Name, err)
+	}
+	lo.Info("inbox initialized", "inbox_id", inboxRecord.ID, "channel", inboxRecord.Channel)
+	return inb, nil
+}
+
 // makeInboxInitializer creates an inbox initializer function.
 func makeInboxInitializer(mgr *inbox.Manager, signAvatarURL func(*null.String), waClient *whatsappapi.Client, sourceUpdater whatsappChannel.SourceIDUpdater, authStatusHook email.AuthStatusCallback) func(imodels.Inbox, inbox.MessageStore, inbox.UserStore) (inbox.Inbox, error) {
 	return func(inboxR imodels.Inbox, msgStore inbox.MessageStore, usrStore inbox.UserStore) (inbox.Inbox, error) {
@@ -900,6 +932,8 @@ func makeInboxInitializer(mgr *inbox.Manager, signAvatarURL func(*null.String), 
 			return initTelegramInbox(inboxR, sourceUpdater, authStatusHook)
 		case inbox.ChannelMessenger:
 			return initMessengerInbox(inboxR, sourceUpdater, authStatusHook)
+		case inbox.ChannelLine:
+			return initLineInbox(inboxR, sourceUpdater, authStatusHook)
 		default:
 			return nil, fmt.Errorf("unknown inbox channel: %s", inboxR.Channel)
 		}
@@ -918,6 +952,9 @@ func reloadInbox(app *App, id int) error {
 	}
 	if err := ensureMessengerIngester(app); err != nil {
 		app.lo.Error("error starting messenger ingester after an inbox change", "id", id, "error", err)
+	}
+	if err := ensureLineIngester(app); err != nil {
+		app.lo.Error("error starting line ingester after an inbox change", "id", id, "error", err)
 	}
 	return app.inbox.ReloadInbox(app.ctx, id, makeInboxInitializer(app.inbox, app.conversation.SignAvatarURL, app.whatsappClient, app.conversation, makeInboxAuthStatusHook(app)))
 }

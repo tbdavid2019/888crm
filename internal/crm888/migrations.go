@@ -91,6 +91,38 @@ ALTER TABLE ai_assistants ADD COLUMN IF NOT EXISTS send_card_enabled BOOLEAN NOT
 		// schema.sql fresh installs (which dual-write the value).
 		ddl: `ALTER TYPE channels ADD VALUE IF NOT EXISTS 'messenger'`,
 	},
+	{
+		id: "0005_line_channel",
+		// Enum value + reply-token store + send usage ledger.
+		// Reply tokens are server-side only (never in message meta),
+		// claimed atomically and cleared on claim. Usage rows record
+		// reply (free) vs push (quota) per sender kind for plan/cost
+		// decisions and AI timeout rate.
+		ddl: `
+ALTER TYPE channels ADD VALUE IF NOT EXISTS 'line';
+CREATE TABLE IF NOT EXISTS line_reply_tokens (
+	id BIGSERIAL PRIMARY KEY,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	inbox_id INTEGER NOT NULL REFERENCES inboxes(id) ON DELETE CASCADE,
+	user_id TEXT NOT NULL,
+	reply_token TEXT NOT NULL DEFAULT '',
+	expires_at TIMESTAMPTZ NOT NULL,
+	claimed_at TIMESTAMPTZ NULL,
+	CONSTRAINT constraint_line_reply_tokens_unique_user UNIQUE (inbox_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS line_send_usage (
+	id BIGSERIAL PRIMARY KEY,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	inbox_id INTEGER NOT NULL REFERENCES inboxes(id) ON DELETE CASCADE,
+	user_id TEXT NOT NULL,
+	kind TEXT NOT NULL DEFAULT 'human',
+	path TEXT NOT NULL,
+	objects INTEGER NOT NULL DEFAULT 1,
+	message_uuid UUID NULL
+);
+CREATE INDEX IF NOT EXISTS index_line_send_usage_on_inbox_created
+	ON line_send_usage(inbox_id, created_at);`,
+	},
 }
 
 // RunMigrations applies any pending fork migrations. It is safe to call on

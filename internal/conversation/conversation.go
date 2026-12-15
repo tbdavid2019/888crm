@@ -2030,6 +2030,17 @@ func (m *Manager) SendCSATReply(actorUserID int, conversation models.Conversatio
 		return m.sendMessengerCSAT(actorUserID, conversation, csatResp.UUID, m.csatStore.MakePublicURL(appRootURL, csatResp.UUID))
 	}
 
+	// 888crm: LINE CSAT is off by default (a survey would burn push
+	// quota); when explicitly enabled it goes out as a link message
+	// through the normal reply/push claim.
+	if inb.Channel == inbox.ChannelLine {
+		appRootURL, err := m.settingsStore.GetAppRootURL()
+		if err != nil {
+			return envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
+		}
+		return m.sendLineCSAT(actorUserID, conversation, csatResp.UUID, m.csatStore.MakePublicURL(appRootURL, csatResp.UUID))
+	}
+
 	meta := map[string]any{
 		"is_csat":      true,
 		"is_automated": true,

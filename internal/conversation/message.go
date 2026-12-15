@@ -204,6 +204,41 @@ func (m *Manager) sendOutgoingMessage(message models.Message) {
 	// Convert to OutboundMessage for transport
 	outbound := message.ToOutbound()
 
+	// 888crm LINE outbound coalescing: merge pending sibling rows
+	// from the same burst (AI answer + card) into this send so the
+	// whole turn is one reply/push call (<=5 objects). Siblings are
+	// marked sent only after the combined send succeeds.
+	var lineSiblings []lineSibling
+	if inb.Channel() == inbox.ChannelLine {
+		mainObjects := len(message.Attachments)
+		var metaProbe struct {
+			Line struct {
+				Flex   json.RawMessage `json:"flex"`
+				Native json.RawMessage `json:"native"`
+			} `json:"line"`
+		}
+		_ = json.Unmarshal(message.Meta, &metaProbe)
+		if metaProbe.Line.Flex != nil || metaProbe.Line.Native != nil {
+			mainObjects = 1
+		} else if strings.TrimSpace(stringutil.HTML2Text(message.Content)) != "" {
+			mainObjects++
+		}
+		if extra, siblings := m.coalesceLineOutbound(message, mainObjects); len(siblings) > 0 {
+			lineSiblings = siblings
+			var metaMap map[string]json.RawMessage
+			if err := json.Unmarshal(outbound.Meta, &metaMap); err != nil || metaMap == nil {
+				metaMap = map[string]json.RawMessage{}
+			}
+			extraJSON, _ := json.Marshal(extra)
+			metaMap["line_extra_objects"] = extraJSON
+			if merged, err := json.Marshal(metaMap); err == nil {
+				outbound.Meta = merged
+			} else {
+				lineSiblings = nil
+			}
+		}
+	}
+
 	if inb.Channel() == inbox.ChannelEmail {
 		inboxRecord, err := m.inboxStore.GetDBRecord(message.InboxID)
 		if handleError(err, "error fetching inbox sender addresses") {
@@ -244,6 +279,9 @@ func (m *Manager) sendOutgoingMessage(message models.Message) {
 		m.lo.Info("outgoing message stored for offline widget", "message_uuid", message.UUID, "conversation_uuid", message.ConversationUUID, "inbox_id", message.InboxID)
 	} else {
 		m.lo.Info("outgoing message accepted by channel", "message_uuid", message.UUID, "conversation_uuid", message.ConversationUUID, "inbox_id", message.InboxID, "channel", inb.Channel())
+	}
+	if len(lineSiblings) > 0 {
+		m.markLineSiblingsSent(message.UUID, lineSiblings)
 	}
 	// Update status as sent.
 	m.UpdateMessageStatus(&message, models.MessageStatusSent)
@@ -332,7 +370,7 @@ func (m *Manager) RenderMessageInTemplate(channel string, message *models.Messag
 			m.lo.Error("could not render email content using template", "id", message.ID, "error", err)
 			return fmt.Errorf("could not render email content using template: %w", err)
 		}
-	case inbox.ChannelLiveChat, inbox.ChannelWhatsApp, inbox.ChannelTelegram, inbox.ChannelMessenger:
+	case inbox.ChannelLiveChat, inbox.ChannelWhatsApp, inbox.ChannelTelegram, inbox.ChannelMessenger, inbox.ChannelLine:
 		m.RenderArticleReferences(message)
 		return nil
 	default:
@@ -707,6 +745,13 @@ func (m *Manager) QueueReply(media []mmodels.Media, inboxID, senderID, contactID
 		}
 	case inbox.ChannelMessenger:
 		if _, err := m.prepareMessengerOutbound(inboxRecord, senderID, conversationUUID, content, len(media) > 0, metaMap); err != nil {
+			return models.Message{}, err
+		}
+	case inbox.ChannelLine:
+		if len(media) > 5 {
+			return models.Message{}, envelope.NewError(envelope.InputError, m.i18n.T("conversation.line.error.tooManyAttachments"), nil)
+		}
+		if _, err := m.prepareLineOutbound(inboxRecord, senderID, conversationUUID, content, len(media) > 0, metaMap); err != nil {
 			return models.Message{}, err
 		}
 	}

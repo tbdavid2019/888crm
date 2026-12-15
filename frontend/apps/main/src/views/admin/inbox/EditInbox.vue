@@ -43,6 +43,12 @@
         :isLoading="isLoading"
         v-else-if="inbox.channel === 'messenger'"
       />
+      <LineInboxForm
+        :initialValues="inbox"
+        :submitForm="submitForm"
+        :isLoading="isLoading"
+        v-else-if="inbox.channel === 'line'"
+      />
       <TelegramInboxForm
         :initialValues="inbox"
         :submitForm="submitForm"
@@ -62,6 +68,7 @@ import LivechatInboxForm from '@/features/admin/inbox/LivechatInboxForm.vue'
 import WhatsAppInboxForm from '@/features/admin/inbox/WhatsAppInboxForm.vue'
 import TelegramInboxForm from '@/features/admin/inbox/TelegramInboxForm.vue'
 import MessengerInboxForm from '@/features/admin/inbox/MessengerInboxForm.vue'
+import LineInboxForm from '@/features/admin/inbox/LineInboxForm.vue'
 import PersonaBindingCard from '@/features/admin/inbox/PersonaBindingCard.vue'
 import { CustomBreadcrumb } from '@shared-ui/components/ui/breadcrumb/index.js'
 import CopyButton from '@/components/button/CopyButton.vue'
@@ -175,6 +182,23 @@ const submitForm = (values) => {
     }
     if (payload.config.webhook_verify_token?.includes('•')) {
       payload.config.webhook_verify_token = ''
+    }
+  } else if (inbox.value.channel === 'line') {
+    payload = {
+      name: values.name,
+      channel: inbox.value.channel,
+      enabled: values.enabled,
+      csat_enabled: values.csat_enabled,
+      prompt_tags_on_reply: values.prompt_tags_on_reply,
+      reopen_window_hours: values.reopen_window_hours,
+      config: { ...values.config }
+    }
+    // Emptying a masked secret makes the backend keep the existing encrypted value.
+    if (payload.config.channel_secret?.includes('•')) {
+      payload.config.channel_secret = ''
+    }
+    if (payload.config.channel_access_token?.includes('•')) {
+      payload.config.channel_access_token = ''
     }
   } else if (inbox.value.channel === 'telegram') {
     payload = {

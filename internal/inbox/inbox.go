@@ -34,6 +34,7 @@ const (
 	ChannelWhatsApp  = "whatsapp"
 	ChannelTelegram  = "telegram"
 	ChannelMessenger = "messenger"
+	ChannelLine      = "line"
 )
 
 var (
@@ -499,7 +500,7 @@ func (m *Manager) Update(id int, inbox imodels.Inbox) (imodels.Inbox, error) {
 			}
 			inbox.Secret = null.StringFrom(encryptedSecret)
 		}
-	case ChannelWhatsApp, ChannelTelegram, ChannelMessenger:
+	case ChannelWhatsApp, ChannelTelegram, ChannelMessenger, ChannelLine:
 		merged, err := m.MergeWhatsAppSecrets(current.Config, inbox.Config)
 		if err != nil {
 			return imodels.Inbox{}, err
@@ -589,7 +590,7 @@ func (m *Manager) MergeWhatsAppSecrets(current, update json.RawMessage) (json.Ra
 		m.lo.Error("error unmarshalling whatsapp update config", "error", err)
 		return nil, envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
 	}
-	for _, fieldName := range []string{"access_token", "app_secret", "webhook_verify_token", "bot_token", "secret_token", "page_access_token"} {
+	for _, fieldName := range []string{"access_token", "app_secret", "webhook_verify_token", "bot_token", "secret_token", "page_access_token", "channel_secret", "channel_access_token"} {
 		val, _ := updateCfg[fieldName].(string)
 		if val == "" || strings.Contains(val, stringutil.PasswordDummy) {
 			if existing, ok := currentCfg[fieldName].(string); ok {
@@ -911,7 +912,7 @@ func (m *Manager) encryptInboxConfig(config json.RawMessage) (json.RawMessage, e
 		}
 	}
 
-	for _, fieldName := range []string{"access_token", "app_secret", "webhook_verify_token", "bot_token", "secret_token", "page_access_token"} {
+	for _, fieldName := range []string{"access_token", "app_secret", "webhook_verify_token", "bot_token", "secret_token", "page_access_token", "channel_secret", "channel_access_token"} {
 		if value, ok := cfg[fieldName].(string); ok && value != "" && !crypto.IsEncrypted(value) {
 			encrypted, err := crypto.Encrypt(value, m.encryptionKey)
 			if err != nil {
@@ -987,7 +988,7 @@ func (m *Manager) decryptInboxConfig(config json.RawMessage) (json.RawMessage, e
 		}
 	}
 
-	for _, fieldName := range []string{"access_token", "app_secret", "webhook_verify_token", "bot_token", "secret_token", "page_access_token"} {
+	for _, fieldName := range []string{"access_token", "app_secret", "webhook_verify_token", "bot_token", "secret_token", "page_access_token", "channel_secret", "channel_access_token"} {
 		if value, ok := cfg[fieldName].(string); ok && crypto.IsEncrypted(value) {
 			decrypted, err := crypto.Decrypt(value, m.encryptionKey)
 			if err != nil {

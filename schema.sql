@@ -1,6 +1,6 @@
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
-DROP TYPE IF EXISTS "channels" CASCADE; CREATE TYPE "channels" AS ENUM ('email', 'livechat', 'whatsapp', 'telegram', 'messenger');
+DROP TYPE IF EXISTS "channels" CASCADE; CREATE TYPE "channels" AS ENUM ('email', 'livechat', 'whatsapp', 'telegram', 'messenger', 'line');
 DROP TYPE IF EXISTS "message_type" CASCADE; CREATE TYPE "message_type" AS ENUM ('incoming','outgoing','activity');
 DROP TYPE IF EXISTS "message_sender_type" CASCADE; CREATE TYPE "message_sender_type" AS ENUM ('agent','contact');
 DROP TYPE IF EXISTS "message_status" CASCADE; CREATE TYPE "message_status" AS ENUM ('received','sent','failed','pending');
@@ -926,6 +926,31 @@ CREATE TABLE card_actions (
 	payload TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX index_card_actions_on_conversation_id ON card_actions(conversation_id);
+
+DROP TABLE IF EXISTS line_reply_tokens CASCADE;
+CREATE TABLE line_reply_tokens (
+	id BIGSERIAL PRIMARY KEY,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	inbox_id INTEGER NOT NULL REFERENCES inboxes(id) ON DELETE CASCADE,
+	user_id TEXT NOT NULL,
+	reply_token TEXT NOT NULL DEFAULT '',
+	expires_at TIMESTAMPTZ NOT NULL,
+	claimed_at TIMESTAMPTZ NULL,
+	CONSTRAINT constraint_line_reply_tokens_unique_user UNIQUE (inbox_id, user_id)
+);
+
+DROP TABLE IF EXISTS line_send_usage CASCADE;
+CREATE TABLE line_send_usage (
+	id BIGSERIAL PRIMARY KEY,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	inbox_id INTEGER NOT NULL REFERENCES inboxes(id) ON DELETE CASCADE,
+	user_id TEXT NOT NULL,
+	kind TEXT NOT NULL DEFAULT 'human',
+	path TEXT NOT NULL,
+	objects INTEGER NOT NULL DEFAULT 1,
+	message_uuid UUID NULL
+);
+CREATE INDEX index_line_send_usage_on_inbox_created ON line_send_usage(inbox_id, created_at);
 
 DROP TABLE IF EXISTS ai_agent_events CASCADE;
 CREATE TABLE ai_agent_events (

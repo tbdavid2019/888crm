@@ -103,6 +103,7 @@
       <MessageList class="min-h-0 flex-1 overflow-y-auto" />
       <WhatsAppComposer v-if="isWhatsAppChannel && canCompose" />
       <MessengerComposer v-else-if="isMessengerChannel && canCompose" />
+      <LineComposer v-else-if="isLineChannel && canCompose" />
       <ReplyBox v-else-if="canCompose" />
     </div>
   </div>
@@ -133,8 +134,10 @@ import MessageList from '@/features/conversation/message/MessageList.vue'
 import ReplyBox from './ReplyBox.vue'
 import WhatsAppComposer from './WhatsAppComposer.vue'
 import MessengerComposer from './MessengerComposer.vue'
+import LineComposer from './LineComposer.vue'
 import { WHATSAPP_CHANNEL } from '@main/features/conversation/whatsappTemplate'
 import { MESSENGER_CHANNEL } from '@main/features/conversation/messengerWindow'
+import { LINE_CHANNEL } from '@main/features/conversation/lineWindow'
 import { EMITTER_EVENTS, CONVERSATION_ACTIONS } from '@main/constants/emitterEvents.js'
 import { useCommandPalette } from '@main/features/command/useCommandPalette'
 import { SNOOZE_COMMAND } from '@main/features/command/providers/useConversationCommands'
@@ -201,6 +204,9 @@ const isWhatsAppChannel = computed(
 )
 const isMessengerChannel = computed(
   () => conversationStore.current?.inbox_channel === MESSENGER_CHANNEL
+)
+const isLineChannel = computed(
+  () => conversationStore.current?.inbox_channel === LINE_CHANNEL
 )
 
 const isSummarizing = ref(false)

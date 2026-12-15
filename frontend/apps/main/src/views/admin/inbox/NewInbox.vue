@@ -54,6 +54,14 @@
           :isNewForm="true"
         />
       </div>
+      <div v-else-if="selectedChannel === 'line'">
+        <LineInboxForm
+          :initial-values="{}"
+          :submitForm="submitLineForm"
+          :isLoading="isLoading"
+          :isNewForm="true"
+        />
+      </div>
       <div v-else-if="selectedChannel === 'telegram'">
         <TelegramInboxForm
           :initial-values="{}"
@@ -75,6 +83,7 @@ import { Mail, MessageCircle } from 'lucide-vue-next'
 import WhatsAppIcon from '@main/components/icons/WhatsAppIcon.vue'
 import TelegramIcon from '@main/components/icons/TelegramIcon.vue'
 import MessengerIcon from '@main/components/icons/MessengerIcon.vue'
+import LineIcon from '@main/components/icons/LineIcon.vue'
 import MenuCard from '@main/components/layout/MenuCard.vue'
 import FormGrid from '@shared-ui/components/FormGrid.vue'
 import EmailInboxForm from '@/features/admin/inbox/EmailInboxForm.vue'
@@ -82,6 +91,7 @@ import LivechatInboxForm from '@/features/admin/inbox/LivechatInboxForm.vue'
 import WhatsAppInboxForm from '@/features/admin/inbox/WhatsAppInboxForm.vue'
 import TelegramInboxForm from '@/features/admin/inbox/TelegramInboxForm.vue'
 import MessengerInboxForm from '@/features/admin/inbox/MessengerInboxForm.vue'
+import LineInboxForm from '@/features/admin/inbox/LineInboxForm.vue'
 import api from '@/api'
 import { EMITTER_EVENTS } from '@/constants/emitterEvents.js'
 import { useEmitter } from '@/composables/useEmitter'
@@ -125,6 +135,10 @@ const selectMessengerChannel = () => {
   selectChannel('messenger')
 }
 
+const selectLineChannel = () => {
+  selectChannel('line')
+}
+
 const channels = [
   {
     title: t('globals.terms.email'),
@@ -157,6 +171,13 @@ const channels = [
     subTitle: t('admin.inbox.help.messenger'),
     onClick: selectMessengerChannel,
     icon: MessengerIcon,
+    badge: t('globals.terms.beta')
+  },
+  {
+    title: t('globals.terms.line'),
+    subTitle: t('admin.inbox.help.line'),
+    onClick: selectLineChannel,
+    icon: LineIcon,
     badge: t('globals.terms.beta')
   }
 ]
@@ -228,6 +249,19 @@ const submitMessengerForm = (values) => {
   const payload = {
     name: values.name,
     channel: 'messenger',
+    enabled: values.enabled ?? true,
+    csat_enabled: values.csat_enabled ?? false,
+    prompt_tags_on_reply: values.prompt_tags_on_reply ?? false,
+    reopen_window_hours: values.reopen_window_hours ?? 0,
+    config: values.config
+  }
+  createInbox(payload)
+}
+
+const submitLineForm = (values) => {
+  const payload = {
+    name: values.name,
+    channel: 'line',
     enabled: values.enabled ?? true,
     csat_enabled: values.csat_enabled ?? false,
     prompt_tags_on_reply: values.prompt_tags_on_reply ?? false,

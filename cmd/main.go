@@ -46,6 +46,7 @@ import (
 	"github.com/abhinavxd/libredesk/internal/helpcenter"
 	"github.com/abhinavxd/libredesk/internal/importer"
 	"github.com/abhinavxd/libredesk/internal/inbox"
+	"github.com/abhinavxd/libredesk/internal/line"
 	"github.com/abhinavxd/libredesk/internal/media"
 	"github.com/abhinavxd/libredesk/internal/messenger"
 	"github.com/abhinavxd/libredesk/internal/oidc"
@@ -157,6 +158,9 @@ type App struct {
 	messengerClient      *messenger.Client
 	messengerIngesterPtr atomic.Pointer[MessengerIngester]
 	messengerIngesterMu  sync.Mutex
+	lineClient           *line.Client
+	lineIngesterPtr      atomic.Pointer[LineIngester]
+	lineIngesterMu       sync.Mutex
 	// Inbox IDs whose provider credentials were recently rejected, keyed to the last error time.
 	inboxAuthErrors sync.Map
 	wsHub           *ws.Hub
@@ -379,6 +383,7 @@ func main() {
 		whatsappClient:   waClient,
 		telegramClient:   telegram.New(),
 		messengerClient:  messenger.New(lo),
+		lineClient:       line.New(lo),
 		whatsappTemplate: waTemplates,
 		notificationPref: notificationPreference,
 		pushNotification: pushNotification,
@@ -395,6 +400,9 @@ func main() {
 	}
 	if err := ensureMessengerIngester(app); err != nil {
 		app.lo.Error("error starting messenger ingester, inbound messenger messages will not be processed", "error", err)
+	}
+	if err := ensureLineIngester(app); err != nil {
+		app.lo.Error("error starting line ingester, inbound line messages will not be processed", "error", err)
 	}
 
 	startInboxes(ctx, inbox, conversation, user, conversation.SignAvatarURL, waClient, conversation, makeInboxAuthStatusHook(app))

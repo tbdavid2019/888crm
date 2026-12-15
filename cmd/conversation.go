@@ -16,6 +16,7 @@ import (
 	cmodels "github.com/abhinavxd/libredesk/internal/conversation/models"
 	"github.com/abhinavxd/libredesk/internal/countries"
 	"github.com/abhinavxd/libredesk/internal/envelope"
+	lineChannel "github.com/abhinavxd/libredesk/internal/inbox/channel/line"
 	messengerChannel "github.com/abhinavxd/libredesk/internal/inbox/channel/messenger"
 	telegramChannel "github.com/abhinavxd/libredesk/internal/inbox/channel/telegram"
 	whatsappChannel "github.com/abhinavxd/libredesk/internal/inbox/channel/whatsapp"
@@ -945,6 +946,21 @@ func handleCreateConversation(r *fastglue.Request) error {
 			return sendErrorEnvelope(r, envelope.NewError(envelope.InputError, app.i18n.T("conversation.messenger.error.contactNoMessenger"), nil))
 		}
 		contactID = req.ContactID
+	case lineChannel.ChannelLine:
+		// An OA cannot message someone who never added/messaged it:
+		// the contact must already exist with a line identity
+		// (userId). Reply-token vs push is decided at send time.
+		if _, err := app.user.GetContactOrVisitor(req.ContactID, ""); err != nil {
+			return sendErrorEnvelope(r, err)
+		}
+		identity, err := app.user.GetChannelIdentity(req.ContactID, lineChannel.ChannelLine)
+		if err != nil {
+			return sendErrorEnvelope(r, err)
+		}
+		if identity == "" {
+			return sendErrorEnvelope(r, envelope.NewError(envelope.InputError, app.i18n.T("conversation.line.error.contactNoLine"), nil))
+		}
+		contactID = req.ContactID
 	default:
 		contact := umodels.User{
 			Email:            null.StringFrom(req.Email),
@@ -973,7 +989,7 @@ func handleCreateConversation(r *fastglue.Request) error {
 	}
 
 	subject, appendRefNum := req.Subject, true
-	if channel == whatsappChannel.ChannelWhatsApp || channel == telegramChannel.ChannelTelegram || channel == messengerChannel.ChannelMessenger {
+	if channel == whatsappChannel.ChannelWhatsApp || channel == telegramChannel.ChannelTelegram || channel == messengerChannel.ChannelMessenger || channel == lineChannel.ChannelLine {
 		subject, appendRefNum = "", false
 		// A contact gets one open WhatsApp conversation per inbox. The lock keeps an incoming message from creating one between this check and the create below.
 		defer lockWhatsAppConversation(contactID, req.InboxID)()
@@ -1040,6 +1056,9 @@ func handleCreateConversation(r *fastglue.Request) error {
 		content := app.conversation.RenderStaffTemplate(conversationUUID, auser.ID, req.Content)
 		_, sendErr = app.conversation.QueueReply(media, req.InboxID, auser.ID, contactID, conversationUUID, content, nil, nil, nil, "", map[string]any{})
 	case channel == messengerChannel.ChannelMessenger:
+		content := app.conversation.RenderStaffTemplate(conversationUUID, auser.ID, req.Content)
+		_, sendErr = app.conversation.QueueReply(media, req.InboxID, auser.ID, contactID, conversationUUID, content, nil, nil, nil, "", map[string]any{})
+	case channel == lineChannel.ChannelLine:
 		content := app.conversation.RenderStaffTemplate(conversationUUID, auser.ID, req.Content)
 		_, sendErr = app.conversation.QueueReply(media, req.InboxID, auser.ID, contactID, conversationUUID, content, nil, nil, nil, "", map[string]any{})
 	case req.Initiator == umodels.UserTypeAgent:
@@ -1121,6 +1140,13 @@ func validateCreateConversationRequest(req createConversationRequest, app *App) 
 	}
 
 	switch inbox.Channel {
+	case lineChannel.ChannelLine:
+		if req.ContactID <= 0 {
+			return "", envelope.NewError(envelope.InputError, app.i18n.Ts("globals.messages.required", "name", "`contact_id`"), nil)
+		}
+		if req.Content == "" && len(req.Attachments) == 0 {
+			return "", envelope.NewError(envelope.InputError, app.i18n.Ts("globals.messages.required", "name", "`content`"), nil)
+		}
 	case messengerChannel.ChannelMessenger:
 		if req.ContactID <= 0 {
 			return "", envelope.NewError(envelope.InputError, app.i18n.Ts("globals.messages.required", "name", "`contact_id`"), nil)

@@ -44,6 +44,12 @@ const (
 	// combined. The per-call 60s clock (ai.overallRequestTimeout) nests inside it.
 	emailRunTimeout    = 3 * time.Minute
 	livechatRunTimeout = 90 * time.Second
+	// 888crm LINE deadline budget: the reply token is valid ~1
+	// minute from the customer's event, so a LINE AI run gets 40s
+	// to leave room for ingest + queue + send inside the free
+	// window. A run that misses it still replies via paid push
+	// (recorded in line_send_usage); it never pretends to be free.
+	lineRunTimeout = 40 * time.Second
 )
 
 // nonActionableCategories are status categories the assistant skips; it replies only to open
@@ -352,6 +358,9 @@ func (m *Manager) handle(ctx context.Context, convID int) {
 	if conv.InboxChannel != channelEmail {
 		timeout = livechatRunTimeout
 	}
+	if conv.InboxChannel == inbox.ChannelLine {
+		timeout = lineRunTimeout
+	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	stopTyping := m.keepTyping(conv)
@@ -380,7 +389,10 @@ func (m *Manager) handle(ctx context.Context, convID int) {
 	answer, answerSuggestions := splitSuggestions(answer)
 	confirm, confirmSuggestions := splitSuggestions(confirm)
 	// Email gets one message; separate chat-style bubbles only suit the widget.
-	if conv.InboxChannel == channelEmail && confirm != "" {
+	// 888crm LINE also gets one message: answer+confirm as separate
+	// rows would spend the single-use reply token on the first and
+	// push-charge the second (the card, if any, coalesces at send).
+	if (conv.InboxChannel == channelEmail || conv.InboxChannel == inbox.ChannelLine) && confirm != "" {
 		answer, confirm = answer+"\n\n"+confirm, ""
 		answerSuggestions, confirmSuggestions = nil, nil
 	}
@@ -458,6 +470,9 @@ func (m *Manager) keepTyping(conv cmodels.Conversation) func() {
 	}
 	if conv.InboxChannel == inbox.ChannelMessenger {
 		go m.convo.SendMessengerTyping(conversationUUID)
+	}
+	if conv.InboxChannel == inbox.ChannelLine {
+		go m.convo.SendLineLoading(conversationUUID)
 	}
 	stop := make(chan struct{})
 	go func() {
