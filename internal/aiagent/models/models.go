@@ -41,6 +41,8 @@ type Assistant struct {
 	Languages        pq.StringArray `db:"languages" json:"languages"`
 	Enabled          bool           `db:"enabled" json:"enabled"`
 	ToolIDs          []int          `db:"-" json:"tool_ids"`
+	// BoundInboxes lists the inboxes bound to this assistant (888crm persona binding).
+	BoundInboxes []InboxBinding `db:"-" json:"bound_inboxes"`
 
 	// RemoveAvatar, when set on a save request, clears the assistant's current avatar.
 	RemoveAvatar bool `db:"-" json:"remove_avatar"`
@@ -107,4 +109,20 @@ type FAQSuggestion struct {
 	ReviewedAt                  null.Time `db:"reviewed_at" json:"reviewed_at"`
 	ConversationUUID            string    `db:"conversation_uuid" json:"conversation_uuid"`
 	ConversationReferenceNumber string    `db:"reference_number" json:"conversation_reference_number"`
+}
+
+// InboxBinding binds one inbox to one assistant (888crm). An inbox has at
+// most one binding (UNIQUE inbox_id); an assistant may serve many inboxes.
+// Auto-assign only fires when Enabled && AutoAssign && assistant enabled.
+type InboxBinding struct {
+	ID            int       `db:"id" json:"id"`
+	CreatedAt     time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt     time.Time `db:"updated_at" json:"updated_at"`
+	AssistantID   int       `db:"assistant_id" json:"assistant_id"`
+	AssistantName string    `db:"assistant_name" json:"assistant_name"`
+	InboxID       int       `db:"inbox_id" json:"inbox_id"`
+	InboxName     string    `db:"inbox_name" json:"inbox_name"`
+	InboxChannel  string    `db:"inbox_channel" json:"inbox_channel"`
+	Enabled       bool      `db:"enabled" json:"enabled"`
+	AutoAssign    bool      `db:"auto_assign" json:"auto_assign"`
 }

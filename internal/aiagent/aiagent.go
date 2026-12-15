@@ -60,6 +60,15 @@ type queries struct {
 	RejectFAQSuggestionIfPending  *sqlx.Stmt `query:"reject-faq-suggestion-if-pending"`
 	RevertFAQSuggestionToPending  *sqlx.Stmt `query:"revert-faq-suggestion-to-pending"`
 	ApproveFAQSuggestionIfPending *sqlx.Stmt `query:"approve-faq-suggestion-if-pending"`
+
+	// 888crm persona-inbox binding.
+	GetInboxBindings                *sqlx.Stmt `query:"get-inbox-bindings"`
+	GetInboxBinding                 *sqlx.Stmt `query:"get-inbox-binding"`
+	UpsertInboxBinding              *sqlx.Stmt `query:"upsert-inbox-binding"`
+	DeleteInboxBinding              *sqlx.Stmt `query:"delete-inbox-binding"`
+	InboxExists                     *sqlx.Stmt `query:"inbox-exists"`
+	GetAutoAssignAssistantForInbox  *sqlx.Stmt `query:"get-auto-assign-assistant-for-inbox"`
+	GetOpenConvoUUIDsAssignedToUser *sqlx.Stmt `query:"get-open-conversation-uuids-assigned-to-user"`
 }
 
 type Manager struct {
@@ -155,12 +164,20 @@ func (m *Manager) GetAssistants() ([]models.Assistant, error) {
 	if err != nil {
 		return nil, err
 	}
+	bindings, err := m.bindingsByAssistant()
+	if err != nil {
+		return nil, err
+	}
 	for i := range assistants {
 		ids := toolsByAssistant[assistants[i].ID]
 		if ids == nil {
 			ids = []int{}
 		}
 		assistants[i].ToolIDs = ids
+		assistants[i].BoundInboxes = bindings[assistants[i].ID]
+		if assistants[i].BoundInboxes == nil {
+			assistants[i].BoundInboxes = []models.InboxBinding{}
+		}
 	}
 	return assistants, nil
 }
@@ -193,6 +210,14 @@ func (m *Manager) GetAssistant(id int) (models.Assistant, error) {
 		return a, err
 	}
 	a.ToolIDs = toolIDs
+	bindings, err := m.bindingsByAssistant()
+	if err != nil {
+		return a, err
+	}
+	a.BoundInboxes = bindings[a.ID]
+	if a.BoundInboxes == nil {
+		a.BoundInboxes = []models.InboxBinding{}
+	}
 	return a, nil
 }
 
@@ -342,7 +367,16 @@ func (m *Manager) UpdateAssistant(id int, a models.Assistant) (models.Assistant,
 	if err := m.refreshAssistantUserIDs(); err != nil {
 		m.lo.Error("error refreshing assistant user ids cache", "error", err)
 	}
-	return m.GetAssistant(id)
+	updated, err := m.GetAssistant(id)
+	if err != nil {
+		return models.Assistant{}, err
+	}
+	// 888crm: disabling an assistant must not leave its open conversations
+	// silently stuck with nobody replying.
+	if existing.Enabled && !updated.Enabled {
+		m.handoffDisabledAssistantConversations(updated)
+	}
+	return updated, nil
 }
 
 // DeleteAssistant removes the assistant config and soft-deletes its identity user so past messages keep its name.

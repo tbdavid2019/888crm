@@ -229,6 +229,17 @@
       </div>
     </div>
 
+    <div v-if="isEditing" class="space-y-2">
+      <div class="text-sm font-medium leading-none">{{ t('admin.ai.assistant.boundInboxes') }}</div>
+      <p class="ui-description">{{ t('admin.ai.assistant.boundInboxesHint') }}</p>
+      <ul v-if="boundInboxes.length" class="space-y-1 text-sm">
+        <li v-for="b in boundInboxes" :key="b.id">
+          {{ b.inbox_name }} ({{ b.inbox_channel }})<span v-if="!b.enabled"> — {{ t('globals.terms.disabled') }}</span>
+        </li>
+      </ul>
+      <p v-else class="ui-description">{{ t('admin.ai.assistant.boundInboxesEmpty') }}</p>
+    </div>
+
     <div class="flex justify-end mt-10">
       <Button type="submit" :isLoading="formLoading">
         {{ isEditing ? t('globals.messages.save') : t('globals.messages.create') }}
@@ -293,6 +304,7 @@ const formLoading = ref(false)
 const tools = ref([])
 const teams = ref([])
 const selectedToolIds = ref([])
+const boundInboxes = computed(() => props.initialValues.bound_inboxes || [])
 const avatarFile = ref(null)
 const avatarPreview = ref('')
 const removeAvatar = ref(false)

@@ -143,3 +143,50 @@ WHERE id = $1 AND status = 'approved';
 -- name: approve-faq-suggestion-if-pending
 UPDATE ai_faq_suggestions SET status = 'approved', reviewed_by_id = $2, reviewed_at = now(), updated_at = now()
 WHERE id = $1 AND status = 'pending';
+
+-- name: get-inbox-bindings
+SELECT b.id, b.created_at, b.updated_at, b.assistant_id, u.first_name AS assistant_name,
+       b.inbox_id, i.name AS inbox_name, i.channel AS inbox_channel, b.enabled, b.auto_assign
+FROM ai_assistant_inboxes b
+JOIN ai_assistants a ON a.id = b.assistant_id
+JOIN users u ON u.id = a.user_id AND u.deleted_at IS NULL
+JOIN inboxes i ON i.id = b.inbox_id AND i.deleted_at IS NULL
+ORDER BY i.name;
+
+-- name: get-inbox-binding
+SELECT b.id, b.created_at, b.updated_at, b.assistant_id, u.first_name AS assistant_name,
+       b.inbox_id, i.name AS inbox_name, i.channel AS inbox_channel, b.enabled, b.auto_assign
+FROM ai_assistant_inboxes b
+JOIN ai_assistants a ON a.id = b.assistant_id
+JOIN users u ON u.id = a.user_id AND u.deleted_at IS NULL
+JOIN inboxes i ON i.id = b.inbox_id AND i.deleted_at IS NULL
+WHERE b.inbox_id = $1;
+
+-- name: upsert-inbox-binding
+INSERT INTO ai_assistant_inboxes (assistant_id, inbox_id, enabled, auto_assign)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (inbox_id) DO UPDATE
+SET assistant_id = EXCLUDED.assistant_id, enabled = EXCLUDED.enabled,
+    auto_assign = EXCLUDED.auto_assign, updated_at = now()
+RETURNING id;
+
+-- name: delete-inbox-binding
+DELETE FROM ai_assistant_inboxes WHERE inbox_id = $1;
+
+-- name: inbox-exists
+SELECT EXISTS(SELECT 1 FROM inboxes WHERE id = $1 AND deleted_at IS NULL);
+
+-- name: get-auto-assign-assistant-for-inbox
+-- The assistant user to auto-assign for an inbox, only when binding and assistant are both enabled.
+SELECT a.user_id
+FROM ai_assistant_inboxes b
+JOIN ai_assistants a ON a.id = b.assistant_id
+JOIN users u ON u.id = a.user_id AND u.deleted_at IS NULL AND u.enabled = true
+JOIN inboxes i ON i.id = b.inbox_id AND i.deleted_at IS NULL
+WHERE b.inbox_id = $1 AND b.enabled = true AND b.auto_assign = true AND a.enabled = true;
+
+-- name: get-open-conversation-uuids-assigned-to-user
+SELECT c.uuid FROM conversations c
+JOIN conversation_statuses s ON s.id = c.status_id
+WHERE c.assigned_user_id = $1 AND s.category <> 'resolved'
+ORDER BY c.id;

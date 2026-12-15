@@ -142,6 +142,8 @@ type AIAgentEngine interface {
 	HandleConversationEvent(conversationID, assigneeUserID int)
 	HandleConversationResolved(conversationID int)
 	AssistantExpectation(userID int) string
+	// MaybeAutoAssignPersona is the 888crm persona-inbox binding hook.
+	MaybeAutoAssignPersona(conversationUUID string, isNew, reopened bool)
 }
 
 // SetAIAgent wires the AI agent engine after construction to avoid an import cycle.
@@ -365,6 +367,7 @@ type queries struct {
 	MarkConversationUnread              *sqlx.Stmt `query:"mark-conversation-unread"`
 	UpdateConversationAssignedUser      *sqlx.Stmt `query:"update-conversation-assigned-user"`
 	ClaimUnassignedConversation         *sqlx.Stmt `query:"claim-unassigned-conversation"`
+	AssignUserIfUnassigned              *sqlx.Stmt `query:"assign-user-if-unassigned"`
 	UpdateConversationAssignedTeam      *sqlx.Stmt `query:"update-conversation-assigned-team"`
 	UpdateConversationCustomAttributes  *sqlx.Stmt `query:"update-conversation-custom-attributes"`
 	UpdateConversationPriority          *sqlx.Stmt `query:"update-conversation-priority"`
@@ -930,6 +933,30 @@ func (c *Manager) ClaimUnassignedConversation(uuid string, assigneeID, expectedT
 
 	c.broadcastReassignment(uuid, prev, prevErr)
 	return c.afterUserAssignedHooks(uuid, assigneeID, actor, amodels.PreviousValues(previousConversation))
+}
+
+// AssignUserIfUnassigned atomically assigns a user only while the conversation has no
+// user and no team assignee (888crm persona auto-assign). Returns false when someone
+// else (automation, a human) claimed it first; their assignment keeps precedence.
+func (c *Manager) AssignUserIfUnassigned(uuid string, assigneeID int, actor umodels.User) (bool, error) {
+	previousConversation, err := c.GetConversation(0, uuid, "")
+	if err != nil {
+		return false, err
+	}
+	prev, prevErr := c.GetConversationListItem(uuid)
+	var id int
+	if err := c.q.AssignUserIfUnassigned.QueryRow(uuid, assigneeID).Scan(&id); err != nil {
+		if err == sql.ErrNoRows {
+			return false, nil
+		}
+		c.lo.Error("error claiming unassigned conversation for persona", "uuid", uuid, "error", err)
+		return false, err
+	}
+	c.broadcastReassignment(uuid, prev, prevErr)
+	if err := c.afterUserAssignedHooks(uuid, assigneeID, actor, amodels.PreviousValues(previousConversation)); err != nil {
+		return true, err
+	}
+	return true, nil
 }
 
 // afterUserAssignedHooks runs the side-effects shared by every user-assignment path.

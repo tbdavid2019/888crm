@@ -567,6 +567,14 @@ SET assigned_user_id = $2,
 updated_at = NOW()
 WHERE uuid = $1;
 
+-- name: assign-user-if-unassigned
+-- 888crm persona auto-assign claim: only wins while nobody (user or team) is assigned.
+UPDATE conversations
+SET assigned_user_id = $2,
+updated_at = NOW()
+WHERE uuid = $1 AND assigned_user_id IS NULL AND assigned_team_id IS NULL
+RETURNING id;
+
 -- name: claim-unassigned-conversation
 -- Assigns only if the conversation is still unassigned in the team and the user is still an enabled, non-away agent of that team.
 -- Offline agents are also rejected when the team has skip_offline_agents enabled.

@@ -878,6 +878,22 @@ CREATE TABLE ai_assistant_tools (
 CREATE UNIQUE INDEX index_unique_ai_assistant_tools ON ai_assistant_tools(assistant_id, tool_id);
 CREATE INDEX index_ai_assistant_tools_on_assistant_id ON ai_assistant_tools(assistant_id);
 
+-- 888crm fork tables. Dual-written here for fresh installs; existing installs
+-- get them from the independent 888crm_migrations runner
+-- (internal/crm888), never from upstream's semver migList.
+DROP TABLE IF EXISTS ai_assistant_inboxes CASCADE;
+CREATE TABLE ai_assistant_inboxes (
+	id SERIAL PRIMARY KEY,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	assistant_id INTEGER NOT NULL REFERENCES ai_assistants(id) ON DELETE CASCADE,
+	inbox_id INTEGER NOT NULL REFERENCES inboxes(id) ON DELETE CASCADE,
+	enabled BOOLEAN NOT NULL DEFAULT true,
+	auto_assign BOOLEAN NOT NULL DEFAULT false,
+	CONSTRAINT constraint_ai_assistant_inboxes_unique_inbox UNIQUE (inbox_id)
+);
+CREATE INDEX index_ai_assistant_inboxes_on_assistant_id ON ai_assistant_inboxes(assistant_id);
+
 DROP TABLE IF EXISTS ai_agent_events CASCADE;
 CREATE TABLE ai_agent_events (
 	id BIGSERIAL PRIMARY KEY,

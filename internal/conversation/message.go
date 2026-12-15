@@ -1632,6 +1632,11 @@ func (m *Manager) ProcessIncomingMessageHooks(message models.Message, isNewConve
 			m.webhookStore.TriggerEvent(wmodels.EventConversationCreated, conversation)
 			m.automation.EvaluateNewConversationRules(conversation)
 		}
+		// 888crm: persona-inbox binding auto-assign. Automation is async and
+		// keeps the final say; this only fills a still-unassigned conversation.
+		if m.aiAgent != nil {
+			m.aiAgent.MaybeAutoAssignPersona(conversationUUID, true, false)
+		}
 		return nil
 	}
 
@@ -1661,6 +1666,12 @@ func (m *Manager) ProcessIncomingMessageHooks(message models.Message, isNewConve
 	} else {
 		// Trigger automations on incoming message event.
 		m.automation.EvaluateConversationUpdateRules(conversation, amodels.EventConversationMessageIncoming, previousValues, umodels.User{ID: conversation.ContactID})
+
+		// 888crm: reopen re-assignment to the bound persona, and rescue of
+		// conversations assigned to a disabled assistant.
+		if m.aiAgent != nil {
+			m.aiAgent.MaybeAutoAssignPersona(conversationUUID, false, reopened)
+		}
 
 		go m.NotifyNewReply(conversation, message, reopened)
 

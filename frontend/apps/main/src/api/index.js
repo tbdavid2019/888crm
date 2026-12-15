@@ -524,6 +524,11 @@ const updateAIAssistant = (id, data) =>
 const deleteAIAssistant = (id) => http.delete(`/api/v1/ai/assistants/${id}`)
 const previewAIAssistant = (id, data) =>
   http.post(`/api/v1/ai/assistants/${id}/preview`, data, { timeout: AI_TIMEOUT })
+// 888crm persona-inbox binding.
+const getInboxAssistantBinding = (inboxId) =>
+  http.get(`/api/v1/inboxes/${inboxId}/ai-assistant-binding`)
+const setInboxAssistantBinding = (inboxId, data) =>
+  http.put(`/api/v1/inboxes/${inboxId}/ai-assistant-binding`, data)
 const getAIAssistantStats = (id, range) =>
   http.get(`/api/v1/ai/assistants/${id}/stats`, { params: range ? { range } : {} })
 const getAISnippets = () => http.get('/api/v1/ai/snippets')
@@ -823,6 +828,8 @@ export default {
   updateAITool,
   deleteAITool,
   getAIAssistants,
+  getInboxAssistantBinding,
+  setInboxAssistantBinding,
   getAIAssistantsCompact,
   getAIAssistant,
   createAIAssistant,

@@ -286,3 +286,70 @@ func handleUpdateAIFaqLearning(r *fastglue.Request) error {
 	}
 	return r.SendEnvelope(true)
 }
+
+// 888crm persona-inbox binding handlers.
+
+type inboxBindingReq struct {
+	AssistantID *int `json:"assistant_id"`
+	Enabled     bool `json:"enabled"`
+	AutoAssign  bool `json:"auto_assign"`
+}
+
+func handleGetInboxBindings(r *fastglue.Request) error {
+	app := r.Context.(*App)
+	bindings, err := app.aiAgent.GetInboxBindings()
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	return r.SendEnvelope(bindings)
+}
+
+func handleGetInboxBinding(r *fastglue.Request) error {
+	app := r.Context.(*App)
+	inboxID, err := strconv.Atoi(r.RequestCtx.UserValue("id").(string))
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, app.i18n.T("globals.messages.somethingWentWrong"), nil, envelope.InputError)
+	}
+	binding, err := app.aiAgent.GetInboxBinding(inboxID)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	return r.SendEnvelope(binding)
+}
+
+// handleSetInboxBinding upserts an inbox's persona binding; a null
+// assistant_id clears it.
+func handleSetInboxBinding(r *fastglue.Request) error {
+	app := r.Context.(*App)
+	inboxID, err := strconv.Atoi(r.RequestCtx.UserValue("id").(string))
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, app.i18n.T("globals.messages.somethingWentWrong"), nil, envelope.InputError)
+	}
+	var req inboxBindingReq
+	if err := r.Decode(&req, "json"); err != nil {
+		return sendErrorEnvelope(r, envelope.NewError(envelope.InputError, app.i18n.T("errors.parsingRequest"), nil))
+	}
+	if req.AssistantID == nil || *req.AssistantID == 0 {
+		if err := app.aiAgent.DeleteInboxBinding(inboxID); err != nil {
+			return sendErrorEnvelope(r, err)
+		}
+		return r.SendEnvelope(nil)
+	}
+	binding, err := app.aiAgent.SetInboxBinding(inboxID, *req.AssistantID, req.Enabled, req.AutoAssign)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	return r.SendEnvelope(binding)
+}
+
+func handleDeleteInboxBinding(r *fastglue.Request) error {
+	app := r.Context.(*App)
+	inboxID, err := strconv.Atoi(r.RequestCtx.UserValue("id").(string))
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, app.i18n.T("globals.messages.somethingWentWrong"), nil, envelope.InputError)
+	}
+	if err := app.aiAgent.DeleteInboxBinding(inboxID); err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	return r.SendEnvelope(true)
+}

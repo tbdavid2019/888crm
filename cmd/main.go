@@ -24,6 +24,7 @@ import (
 	"github.com/abhinavxd/libredesk/internal/authz"
 	businesshours "github.com/abhinavxd/libredesk/internal/business_hours"
 	"github.com/abhinavxd/libredesk/internal/colorlog"
+	"github.com/abhinavxd/libredesk/internal/crm888"
 	"github.com/abhinavxd/libredesk/internal/csat"
 	customAttribute "github.com/abhinavxd/libredesk/internal/custom_attribute"
 	"github.com/abhinavxd/libredesk/internal/inbox/channel/livechat/proactive"
@@ -215,6 +216,13 @@ func main() {
 	}
 
 	checkPendingUpgrade(db)
+
+	// 888crm fork migrations run on every normal startup, independent of
+	// upstream's semver migList. They must land before any manager prepares
+	// statements against fork tables.
+	if err := crm888.RunMigrations(db, initLogger("888crm_migrations")); err != nil {
+		log.Fatalf("error running 888crm migrations: %v", err)
+	}
 
 	// Load app settings from DB into the Koanf instance.
 	settings := initSettings(db)
