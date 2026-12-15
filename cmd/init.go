@@ -21,6 +21,7 @@ import (
 	"github.com/abhinavxd/libredesk/internal/autoassigner"
 	"github.com/abhinavxd/libredesk/internal/automation"
 	businesshours "github.com/abhinavxd/libredesk/internal/business_hours"
+	"github.com/abhinavxd/libredesk/internal/cardmsg"
 	"github.com/abhinavxd/libredesk/internal/colorlog"
 	contextlink "github.com/abhinavxd/libredesk/internal/context_link"
 	"github.com/abhinavxd/libredesk/internal/conversation"
@@ -1135,6 +1136,19 @@ func initHelpCenter(db *sqlx.DB, i18n *i18n.I18n, indexer helpcenter.ArticleInde
 	})
 	if err != nil {
 		log.Fatalf("error initializing help center manager: %v", err)
+	}
+	return m
+}
+
+// initCardStore inits the 888crm card template/action store.
+func initCardStore(db *sqlx.DB, i18n *i18n.I18n) *cardmsg.Store {
+	m, err := cardmsg.NewStore(cardmsg.Opts{
+		DB:   db,
+		Lo:   initLogger("cardmsg"),
+		I18n: i18n,
+	})
+	if err != nil {
+		log.Fatalf("error initializing card store: %v", err)
 	}
 	return m
 }

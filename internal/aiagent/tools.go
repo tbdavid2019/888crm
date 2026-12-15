@@ -11,6 +11,7 @@ import (
 
 	aimodels "github.com/abhinavxd/libredesk/internal/ai/models"
 	"github.com/abhinavxd/libredesk/internal/aiagent/models"
+	"github.com/abhinavxd/libredesk/internal/cardmsg"
 	cmodels "github.com/abhinavxd/libredesk/internal/conversation/models"
 	notifier "github.com/abhinavxd/libredesk/internal/notification"
 	"github.com/jmoiron/sqlx/types"
@@ -69,10 +70,17 @@ type calledTool struct {
 }
 
 // runOutcome records which terminal tool action the assistant took during one response run.
+// cardIntent is a recorded send_card call, delivered after the text reply.
+type cardIntent struct {
+	templateName string
+	variables    map[string]any
+}
+
 type runOutcome struct {
 	handedOff     bool
 	handoffReason string
 	resolved      bool
+	cardIntent    *cardIntent
 	// calledTools holds each custom tool whose HTTP request was sent, once per tool name.
 	calledTools []calledTool
 }
@@ -408,4 +416,122 @@ func (m *Manager) noReplyAddress() string {
 		return ""
 	}
 	return "noreply@" + parsed.Address[at+1:]
+}
+
+// sendCardTool is the 888crm send_card tool. Safety boundary: it can only
+// send enabled templates explicitly approved for AI, with variables
+// validated against the template declarations (unknown variables rejected,
+// URLs re-validated as https after substitution). The LLM cannot compose
+// arbitrary cards or links. Execute only records intent; the card is sent
+// after the run's text reply, in order, at most one per run.
+type sendCardTool struct {
+	m         *Manager
+	conv      cmodels.Conversation
+	assistant models.Assistant
+	outcome   *runOutcome
+	templates []cardmsg.Template // approved-for-AI templates, for the description
+}
+
+func (t *sendCardTool) Name() string { return "send_card" }
+
+func (t *sendCardTool) Description() string {
+	var b strings.Builder
+	b.WriteString("Send the customer a card (title, image, buttons) from an approved template. Use it when a structured card helps, e.g. a product, booking or payment link. The card is delivered after your text reply. Available templates:\n")
+	for _, tmpl := range t.templates {
+		fmt.Fprintf(&b, "- %s", tmpl.Name)
+		if tmpl.Description != "" {
+			fmt.Fprintf(&b, ": %s", tmpl.Description)
+		}
+		if vars, err := tmpl.DeclaredVariables(); err == nil && len(vars) > 0 {
+			names := make([]string, 0, len(vars))
+			for _, v := range vars {
+				name := v.Name
+				if v.Required {
+					name += " (required)"
+				}
+				names = append(names, name)
+			}
+			fmt.Fprintf(&b, " [variables: %s]", strings.Join(names, ", "))
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+var sendCardParams = types.JSONText(`{
+	"type": "object",
+	"properties": {
+		"template_name": {"type": "string", "description": "Name of an approved card template."},
+		"variables": {"type": "object", "description": "Template variable values (strings, numbers or booleans).", "additionalProperties": {"type": ["string", "number", "boolean"]}}
+	},
+	"required": ["template_name"]
+}`)
+
+func (t *sendCardTool) Parameters() types.JSONText { return sendCardParams }
+
+func (t *sendCardTool) Execute(ctx context.Context, args string) (string, error) {
+	var in struct {
+		TemplateName string         `json:"template_name"`
+		Variables    map[string]any `json:"variables"`
+	}
+	if err := json.Unmarshal([]byte(args), &in); err != nil {
+		return "", fmt.Errorf("invalid arguments: %w", err)
+	}
+	if t.outcome.cardIntent != nil {
+		return "A card is already queued for this reply; only one card can be sent per reply.", nil
+	}
+	tmpl, err := t.m.cardStore.GetTemplateByName(strings.TrimSpace(in.TemplateName))
+	if err != nil {
+		return fmt.Sprintf("No card template named %q is available.", in.TemplateName), nil
+	}
+	if !tmpl.Enabled || !tmpl.ApprovedForAI {
+		return fmt.Sprintf("Card template %q is not approved for AI sending.", tmpl.Name), nil
+	}
+	// Native templates only send on their own channel.
+	if tmpl.Kind == cardmsg.KindNative && tmpl.Channel != t.conv.InboxChannel {
+		return fmt.Sprintf("Card template %q cannot be sent on this channel.", tmpl.Name), nil
+	}
+	if in.Variables == nil {
+		in.Variables = map[string]any{}
+	}
+	// Validate now so the model can correct bad variables within the run;
+	// rendering repeats at send time.
+	if _, err := tmpl.Render(in.Variables); err != nil {
+		return fmt.Sprintf("Card template %q could not be rendered: %s", tmpl.Name, err), nil
+	}
+	t.outcome.cardIntent = &cardIntent{templateName: tmpl.Name, variables: in.Variables}
+	t.m.lo.Info("ai agent queued card", "conversation_uuid", t.conv.UUID, "assistant_id", t.assistant.ID, "template", tmpl.Name)
+	return "Card queued; it will be sent after your text reply. Do not repeat the card contents in text.", nil
+}
+
+// sendQueuedCard delivers the run's recorded card intent after the text
+// reply. Failures are logged and noted privately; the text already sent
+// stands, so this never triggers a handoff by itself.
+func (m *Manager) sendQueuedCard(conv cmodels.Conversation, assistant models.Assistant, intent *cardIntent) bool {
+	tmpl, err := m.cardStore.GetTemplateByName(intent.templateName)
+	if err != nil || !tmpl.Enabled || !tmpl.ApprovedForAI {
+		m.lo.Error("error loading queued card template", "template", intent.templateName, "error", err)
+		return false
+	}
+	rendered, err := tmpl.Render(intent.variables)
+	if err != nil {
+		m.lo.Error("error rendering queued card", "template", intent.templateName, "error", err)
+		return false
+	}
+	env, err := m.cardStore.PrepareSend(rendered, conv.ID)
+	if err != nil {
+		m.lo.Error("error preparing queued card", "template", intent.templateName, "error", err)
+		return false
+	}
+	meta := env.MetaMap()
+	meta["ai_assistant_id"] = assistant.ID
+	var to []string
+	if conv.InboxChannel == channelEmail && conv.Contact.Email.String != "" {
+		to = []string{conv.Contact.Email.String}
+	}
+	if _, err := m.convo.QueueReply(nil, conv.InboxID, assistant.UserID, conv.ContactID, conv.UUID, rendered.FallbackText, to, nil, nil, "", meta); err != nil {
+		m.lo.Error("error sending queued card", "conversation_uuid", conv.UUID, "template", intent.templateName, "error", err)
+		return false
+	}
+	return true
 }

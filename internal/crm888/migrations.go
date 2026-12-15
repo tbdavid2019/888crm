@@ -44,6 +44,39 @@ CREATE TABLE IF NOT EXISTS ai_assistant_inboxes (
 CREATE INDEX IF NOT EXISTS index_ai_assistant_inboxes_on_assistant_id
 	ON ai_assistant_inboxes(assistant_id);`,
 	},
+	{
+		id: "0002_card_templates",
+		ddl: `
+CREATE TABLE IF NOT EXISTS card_templates (
+	id SERIAL PRIMARY KEY,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	name TEXT NOT NULL UNIQUE,
+	description TEXT NOT NULL DEFAULT '',
+	kind TEXT NOT NULL DEFAULT 'generic',
+	channel TEXT NOT NULL DEFAULT '',
+	card JSONB NOT NULL DEFAULT '{}',
+	native_payload JSONB NOT NULL DEFAULT '{}',
+	variables JSONB NOT NULL DEFAULT '[]',
+	fallback_text TEXT NOT NULL DEFAULT '',
+	enabled BOOLEAN NOT NULL DEFAULT true,
+	approved_for_ai BOOLEAN NOT NULL DEFAULT false,
+	CONSTRAINT constraint_card_templates_on_kind CHECK (kind IN ('generic', 'native')),
+	CONSTRAINT constraint_card_templates_on_name CHECK (name ~ '^[a-zA-Z0-9_-]+$' AND length(name) <= 64)
+);
+CREATE TABLE IF NOT EXISTS card_actions (
+	id TEXT PRIMARY KEY,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	conversation_id BIGINT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+	template_id INTEGER NULL REFERENCES card_templates(id) ON DELETE SET NULL,
+	label TEXT NOT NULL DEFAULT '',
+	action_type TEXT NOT NULL DEFAULT 'postback',
+	url TEXT NOT NULL DEFAULT '',
+	payload TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS index_card_actions_on_conversation_id ON card_actions(conversation_id);
+ALTER TABLE ai_assistants ADD COLUMN IF NOT EXISTS send_card_enabled BOOLEAN NOT NULL DEFAULT false;`,
+	},
 }
 
 // RunMigrations applies any pending fork migrations. It is safe to call on

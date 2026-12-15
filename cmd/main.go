@@ -23,6 +23,7 @@ import (
 	auth_ "github.com/abhinavxd/libredesk/internal/auth"
 	"github.com/abhinavxd/libredesk/internal/authz"
 	businesshours "github.com/abhinavxd/libredesk/internal/business_hours"
+	"github.com/abhinavxd/libredesk/internal/cardmsg"
 	"github.com/abhinavxd/libredesk/internal/colorlog"
 	"github.com/abhinavxd/libredesk/internal/crm888"
 	"github.com/abhinavxd/libredesk/internal/csat"
@@ -127,6 +128,7 @@ type App struct {
 	view               *view.Manager
 	ai                 *ai.Manager
 	aiAgent            *aiagent.Manager
+	cardStore          *cardmsg.Store
 	helpcenter         *helpcenter.Manager
 	search             *search.Manager
 	activityLog        *activitylog.Manager
@@ -281,6 +283,7 @@ func main() {
 		sla                         = initSLA(db, team, settings, businessHours, template, user, i18n, notifDispatcher)
 		conversation                = initConversations(i18n, sla, status, priority, wsHub, db, inbox, user, team, media, settings, csat, automation, template, webhook, notifDispatcher)
 		aiAgent                     = initAIAgent(db, i18n, ai, conversation, inbox, media, settings, user, notifier, rdb)
+		cardStore                   = initCardStore(db, i18n)
 		helpCenter                  = initHelpCenter(db, i18n, ai)
 		autoassigner                = initAutoAssigner(team, user, conversation)
 		rateLimiter                 = initRateLimit(rdb, ko.String("app.server.client_ip_header"))
@@ -294,6 +297,7 @@ func main() {
 	}
 	automation.SetSystemUserID(systemUser.ID)
 	conversation.SetAIAgent(aiAgent)
+	aiAgent.SetCardStore(cardStore)
 
 	waClient := initWhatsAppClient()
 	waTemplates := initWhatsAppTemplates(db, i18n, waClient, inbox)
@@ -354,6 +358,7 @@ func main() {
 		macro:            initMacro(db, i18n),
 		ai:               ai,
 		aiAgent:          aiAgent,
+		cardStore:        cardStore,
 		helpcenter:       helpCenter,
 		importer:         initImporter(i18n),
 		webhook:          webhook,

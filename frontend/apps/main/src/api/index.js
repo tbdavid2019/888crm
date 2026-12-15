@@ -529,6 +529,14 @@ const getInboxAssistantBinding = (inboxId) =>
   http.get(`/api/v1/inboxes/${inboxId}/ai-assistant-binding`)
 const setInboxAssistantBinding = (inboxId, data) =>
   http.put(`/api/v1/inboxes/${inboxId}/ai-assistant-binding`, data)
+// 888crm card templates.
+const getCardTemplates = (params) => http.get('/api/v1/card-templates', { params })
+const createCardTemplate = (data) => http.post('/api/v1/card-templates', data)
+const updateCardTemplate = (id, data) => http.put(`/api/v1/card-templates/${id}`, data)
+const deleteCardTemplate = (id) => http.delete(`/api/v1/card-templates/${id}`)
+const renderCardTemplate = (id, data) => http.post(`/api/v1/card-templates/${id}/render`, data)
+const sendCardMessage = (conversationUUID, data) =>
+  http.post(`/api/v1/conversations/${conversationUUID}/card`, data)
 const getAIAssistantStats = (id, range) =>
   http.get(`/api/v1/ai/assistants/${id}/stats`, { params: range ? { range } : {} })
 const getAISnippets = () => http.get('/api/v1/ai/snippets')
@@ -829,6 +837,12 @@ export default {
   deleteAITool,
   getAIAssistants,
   getInboxAssistantBinding,
+  getCardTemplates,
+  createCardTemplate,
+  updateCardTemplate,
+  deleteCardTemplate,
+  renderCardTemplate,
+  sendCardMessage,
   setInboxAssistantBinding,
   getAIAssistantsCompact,
   getAIAssistant,

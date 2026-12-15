@@ -95,6 +95,21 @@
         </TooltipTrigger>
         <TooltipContent>{{ $t('globals.messages.sendTemplate') }}</TooltipContent>
       </Tooltip>
+      <CardTemplatePicker>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Toggle
+              :class="ICON_BUTTON_CLASS"
+              variant="outline"
+              :aria-label="$t('conversation.cardTemplate')"
+              :pressed="false"
+            >
+              <LayoutTemplate class="h-4 w-4" />
+            </Toggle>
+          </TooltipTrigger>
+          <TooltipContent>{{ $t('conversation.cardTemplate') }}</TooltipContent>
+        </Tooltip>
+      </CardTemplatePicker>
       <Tooltip v-if="showGenerateReply">
         <TooltipTrigger as-child>
           <Toggle
@@ -155,7 +170,7 @@ import { onClickOutside } from '@vueuse/core'
 import { Button } from '@shared-ui/components/ui/button'
 import { Toggle } from '@shared-ui/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@shared-ui/components/ui/tooltip'
-import { Paperclip, Smile, Zap, ChevronDownIcon, Sparkles, Loader2 } from 'lucide-vue-next'
+import { Paperclip, Smile, Zap, ChevronDownIcon, Sparkles, Loader2, LayoutTemplate } from 'lucide-vue-next'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -164,6 +179,7 @@ import {
   DropdownMenuLabel
 } from '@shared-ui/components/ui/dropdown-menu'
 import WhatsAppIcon from '@main/components/icons/WhatsAppIcon.vue'
+import CardTemplatePicker from '@main/features/conversation/CardTemplatePicker.vue'
 import { useConversationStore } from '@main/stores/conversation'
 import { useEmitter } from '@main/composables/useEmitter'
 import { EMITTER_EVENTS } from '@main/constants/emitterEvents.js'

@@ -299,6 +299,22 @@ func (m *Manager) handle(ctx context.Context, convID int) {
 	if assistant.HandoffEnabled {
 		tools = append(tools, &handoffTool{m: m, conv: conv, assistant: assistant, outcome: outcome})
 	}
+	// 888crm send_card: per-assistant opt-in, approved templates only.
+	if assistant.SendCardEnabled && m.cardStore != nil {
+		if templates, err := m.cardStore.ListTemplates(true); err == nil {
+			approved := templates[:0]
+			for _, tmpl := range templates {
+				if tmpl.ApprovedForAI {
+					approved = append(approved, tmpl)
+				}
+			}
+			if len(approved) > 0 {
+				tools = append(tools, &sendCardTool{m: m, conv: conv, assistant: assistant, outcome: outcome, templates: approved})
+			}
+		} else {
+			m.lo.Error("error listing card templates for send_card", "error", err)
+		}
+	}
 	if recent := m.recentContactConversations(conv, runVerified); len(recent) > 0 {
 		systemPrompt += fmt.Sprintf("\n\nThis customer has %d other conversation(s) from the last %d days. Call get_previous_conversations if the current issue might be a follow-up or related to them.", len(recent), recentConversationDays)
 		tools = append(tools, &previousConversationsTool{m: m, conversations: recent})
@@ -386,6 +402,13 @@ func (m *Manager) handle(ctx context.Context, convID int) {
 			return
 		}
 	}
+	// 888crm: the queued card goes out after the text reply, before any
+	// handoff/resolve side effects. A card does not consume an AI turn
+	// (excluded in count-ai-turns-since-assignment).
+	cardSent := false
+	if outcome.cardIntent != nil && m.cardStore != nil {
+		cardSent = m.sendQueuedCard(conv, assistant, outcome.cardIntent)
+	}
 	if outcome.handedOff {
 		m.lo.Debug("ai agent handed off", "conversation_uuid", conv.UUID)
 		if m.requestHandoffForm(conv, assistant) {
@@ -398,7 +421,7 @@ func (m *Manager) handle(ctx context.Context, convID int) {
 		m.resolve(conv, assistant)
 		return
 	}
-	if answer == "" {
+	if answer == "" && !cardSent {
 		m.lo.Debug("ai agent no answer, handing off", "conversation_uuid", conv.UUID)
 		m.handoff(conv, assistant, m.failedRunReason(outcome, m.i18n.T("ai.agent.handoffNoAnswer")))
 	}

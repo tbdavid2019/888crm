@@ -145,6 +145,17 @@
       </FormItem>
     </FormField>
 
+    <FormField v-slot="{ componentField, handleChange }" name="send_card_enabled">
+      <FormItem>
+        <SwitchField
+          :title="t('admin.ai.assistant.sendCard')"
+          :description="t('admin.ai.assistant.sendCardHint')"
+          :checked="componentField.modelValue"
+          @update:checked="handleChange"
+        />
+      </FormItem>
+    </FormField>
+
     <FormField v-slot="{ componentField, handleChange }" name="handoff_enabled">
       <FormItem>
         <SwitchField
@@ -343,6 +354,7 @@ const form = useForm({
         .max(20, { message: t('admin.ai.assistant.maxTurnsHint') }),
       fallback_team_id: z.string().optional(),
       handoff_enabled: z.boolean().optional(),
+      send_card_enabled: z.boolean().optional(),
       citations_enabled: z.boolean().optional(),
       languages: z.array(z.string()).optional(),
       instructions: z.string().optional(),
@@ -359,6 +371,7 @@ const form = useForm({
     max_turns: 6,
     fallback_team_id: 'none',
     handoff_enabled: true,
+    send_card_enabled: false,
     citations_enabled: true,
     languages: [],
     instructions: '',
@@ -388,6 +401,7 @@ watch(
         max_turns: values.max_turns ?? 6,
         fallback_team_id: values.fallback_team_id ? String(values.fallback_team_id) : 'none',
         handoff_enabled: values.handoff_enabled ?? true,
+        send_card_enabled: values.send_card_enabled ?? false,
         citations_enabled: values.citations_enabled ?? !props.isEditing,
         languages: [...(values.languages || [])],
         instructions: values.instructions || '',
@@ -433,6 +447,7 @@ const onSubmit = form.handleSubmit(async (values) => {
           ? Number(values.fallback_team_id)
           : null,
       handoff_enabled: !!values.handoff_enabled,
+      send_card_enabled: !!values.send_card_enabled,
       citations_enabled: !!values.citations_enabled,
       languages: values.languages || [],
       instructions: values.instructions || '',

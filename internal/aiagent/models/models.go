@@ -40,7 +40,9 @@ type Assistant struct {
 	HandoffEnabled   bool           `db:"handoff_enabled" json:"handoff_enabled"`
 	Languages        pq.StringArray `db:"languages" json:"languages"`
 	Enabled          bool           `db:"enabled" json:"enabled"`
-	ToolIDs          []int          `db:"-" json:"tool_ids"`
+	// SendCardEnabled gates the AI send_card tool for this assistant (888crm).
+	SendCardEnabled bool  `db:"send_card_enabled" json:"send_card_enabled"`
+	ToolIDs         []int `db:"-" json:"tool_ids"`
 	// BoundInboxes lists the inboxes bound to this assistant (888crm persona binding).
 	BoundInboxes []InboxBinding `db:"-" json:"bound_inboxes"`
 

@@ -311,6 +311,15 @@ func initHandlers(g *fastglue.Fastglue, hub *ws.Hub) {
 	g.PUT("/api/v1/inboxes/{id}/ai-assistant-binding", perm(handleSetInboxBinding, "ai:manage"))
 	g.DELETE("/api/v1/inboxes/{id}/ai-assistant-binding", perm(handleDeleteInboxBinding, "ai:manage"))
 
+	// 888crm card templates + composer card send.
+	g.GET("/api/v1/card-templates", auth(handleGetCardTemplates))
+	g.GET("/api/v1/card-templates/{id}", auth(handleGetCardTemplate))
+	g.POST("/api/v1/card-templates", perm(handleCreateCardTemplate, "ai:manage"))
+	g.PUT("/api/v1/card-templates/{id}", perm(handleUpdateCardTemplate, "ai:manage"))
+	g.DELETE("/api/v1/card-templates/{id}", perm(handleDeleteCardTemplate, "ai:manage"))
+	g.POST("/api/v1/card-templates/{id}/render", auth(handleRenderCardTemplate))
+	g.POST("/api/v1/conversations/{cuuid}/card", perm(handleSendCardMessage, "messages:write"))
+
 	// AI FAQ learning: review queue for suggestions mined from resolved conversations + on/off setting.
 	g.GET("/api/v1/ai/faq-suggestions", perm(handleGetAIFaqSuggestions, "ai:manage"))
 	g.POST("/api/v1/ai/faq-suggestions/{id}/approve", perm(handleApproveAIFaqSuggestion, "ai:manage"))
