@@ -499,6 +499,39 @@ func reconcileWhatsAppRootURL(app *App) {
 	}
 }
 
+// reconcileWebhookRootURL re-registers every enabled webhook channel's
+// callback after the app root URL changes (888crm): WhatsApp via
+// reconcileWhatsAppRootURL, Telegram/Messenger/LINE via their post-save
+// tasks, which embed the root URL in the registered callback. Without
+// this, a domain change silently strands inbound messages on the old URL
+// until each inbox is manually re-saved.
+func reconcileWebhookRootURL(app *App) {
+	reconcileWhatsAppRootURL(app)
+	defer func() {
+		if r := recover(); r != nil {
+			app.lo.Error("recovered from panic in webhook root url reconcile", "panic", r, "stack", string(debug.Stack()))
+		}
+	}()
+	inboxes, err := app.inbox.GetAll()
+	if err != nil {
+		app.lo.Error("error listing inboxes for webhook root url reconcile", "error", err)
+		return
+	}
+	for _, inb := range inboxes {
+		if !inb.Enabled {
+			continue
+		}
+		switch inb.Channel {
+		case telegramChannel.ChannelTelegram:
+			postSaveTelegramTasks(app, inb.ID)
+		case messengerChannel.ChannelMessenger:
+			postSaveMessengerTasks(app, inb.ID)
+		case lineChannel.ChannelLine:
+			postSaveLineTasks(app, inb.ID)
+		}
+	}
+}
+
 func reconcileWhatsAppCSATTemplate(app *App, inboxID int) {
 	if app.whatsappTemplate == nil {
 		return
@@ -920,6 +953,20 @@ func trimInboxFields(inb *imodels.Inbox) error {
 			return err
 		}
 		trimEmailConfig(&cfg)
+		trimmedConfig, err := json.Marshal(cfg)
+		if err != nil {
+			return err
+		}
+		inb.Config = trimmedConfig
+	}
+
+	if inb.Channel == telegramChannel.ChannelTelegram && len(inb.Config) > 0 {
+		var cfg telegramChannel.Config
+		if err := json.Unmarshal(inb.Config, &cfg); err != nil {
+			return err
+		}
+		cfg.BotToken = strings.TrimSpace(cfg.BotToken)
+		cfg.SecretToken = strings.TrimSpace(cfg.SecretToken)
 		trimmedConfig, err := json.Marshal(cfg)
 		if err != nil {
 			return err

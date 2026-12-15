@@ -124,3 +124,53 @@ LINE 媒體/貼圖、IG DM、知識庫範圍、模型覆寫、WhatsApp interacti
 16. **LINE 配額營運**：quota reconciliation API、80%/95% 警示、額度耗盡 UX；輕用量量測有 censoring，決策以絕對 push 則數/月為準（中→高僅差 NT$400）。
 17. **Ops/合規**：staging 測試 OA/粉專、監控警示、單實例假設、Graph API 版本升級、domain 變更 runbook；隱私政策涵蓋 PSID/userId、LLM subprocessor 揭露、資料刪除流程、reply token 不進 API 回應。
 18. **工時重估**：Goldfish 依 WhatsApp 實測規模判斷 MVP 現實區間約 **32–46 人日**（原估 24–36 偏樂觀，里程碑與任務加總亦不一致）。計畫以 32–46 為預算區間，里程碑排程時逐項勾稽；完整版為累計值。
+
+## 實作狀態（2026-12-15，里程碑 6 整合收尾）
+
+實際執行里程碑編號與上方計畫略有出入（persona 與卡片拆開、整合收尾為里程碑 6），以 commit 為準。測試依 2026-12-15 決定略過（不以測試為門檻），但每里程碑 `go build ./...`、`go vet ./...`、前端 `pnpm build:main` 通過；**所有渠道尚未 live 驗證**（帳號/憑證未提供），不要把「已實作」講成「已上線可用」。
+
+| 里程碑 | 內容 | Commit | 狀態 |
+|---|---|---|---|
+| 0 | 計畫、OpenSpec 5 changes、EGM review | `b3c65e12` | 完成；帳號準備未做（見下） |
+| 1 | Persona inbox 綁定（`ai_assistant_inboxes`、auto-assign 共用路徑） | `c5857aae` | 程式完成；live 驗證待部署/DB |
+| 2 | 通用卡片 model（範本、opaque action ID、AI `send_card`、composer picker） | `ddefef8c` | 完成（renderer 隨各渠道里程碑註冊） |
+| 3 | Telegram channel + inline keyboard renderer | `3087d53e` | 程式完成；live 驗證待 bot token |
+| 4 | FB Messenger channel + generic template renderer | `7a83aa84` | 程式完成；live 驗證待粉專/App/token |
+| 5 | LINE OA channel + Flex renderer（reply token claim、push 用量記錄、AI 40 秒 deadline） | `4aa614cb` | 程式完成；live 驗證待 OA channel secret/access token |
+| 6 | 整合收尾：四渠道 touchpoint checklist 核對、文件、Dependabot 盤點 | 本 commit | 完成（見下） |
+
+OpenSpec：`npx @fission-ai/openspec validate --all` 5/5 通過。5 個 change 均未 archive（各有未勾的 tests/live 驗證 task，與實際一致，不假勾）：persona 剩 live 驗證 1 項、telegram 剩 live 驗證 1 項、messenger 剩 tests/live 1 項、line 剩 tests 1 項 + live 驗證 1 項；card-message-model tasks 全勾（三渠道 renderer 均已註冊：telegram inline keyboard、messenger generic、line flex）。
+
+里程碑 6 checklist 核對結果：schema enum（email/livechat/whatsapp/telegram/messenger/line）與 `888crm_migrations` 0001–0005 連續、`schema.sql` 雙寫齊全；secret encrypt/decrypt allowlist、update secret-merge、`ClearPasswords` 三處欄位一致（access_token/app_secret/webhook_verify_token/bot_token/secret_token/page_access_token/channel_secret/channel_access_token）；init initializer、handlers webhook routes、inboxes 驗證/單一 inbox guard/webhook URL computed field、`message.go` QueueReply 與 RenderMessageInTemplate 每渠道 case、CSAT 三渠道預設關（表單 `csat_enabled: false`，啟用時 link message）、aiagent 行為（typing/loading、LINE deadline 與 answer+confirm 合併、send_card）、prepare 層、webhook 生命週期（save/toggle/delete）、source_id 命名空間（`channel:inbox:sender:id`）、事件處置表（各 webhook handler 檔頭）、前端 form/icon/composer/i18n（en-US 81 個新渠道 key 全齊）均核對通過；persona 綁定走 inbox_id 共用路徑，對新渠道 inbox 同樣適用。
+
+里程碑 6 修正三處漏項：① root URL 變更時只重註冊 WhatsApp webhook → 改為 `reconcileWebhookRootURL` 一併重註冊 telegram/messenger/line（否則換 domain 後入訊息靜默斷線到手動重存 inbox）；② `trimInboxFields` 缺 telegram（bot_token/secret_token 未 trim）；③ 前端 InboxList 渠道標籤與 InboxView 說明欄缺 telegram/messenger/line。
+
+### 待帳號 live 驗證清單（彙整）
+
+帳號/憑證到位後逐項驗，未驗前不得宣稱渠道可用：
+
+- **共通**：公開 HTTPS domain + root URL 設定、LLM API key、部署主機（2026-12-15 決定先不部署）；persona 兩 inbox 不同 persona 自動指派/語氣/轉真人。
+- **Telegram**（待 BotFather bot token）：文字/附件收發、webhook secret 驗證、persona 回覆+轉真人、inline keyboard 卡片 callback。
+- **Messenger**（待粉專/Business Manager/App/page token/隱私政策 URL；自有粉專 standard access 不需 App Review 即可上線，HUMAN_AGENT tag 另行審核）：清單見 `docs/messenger-app-review.md`「待帳號 live 驗證清單」。
+- **LINE**（待 OA + Messaging API channel secret/access token，先輕用量）：清單見 `docs/line-oa-setup.md`「Live verification checklist」；含 AI reply token 窗內回覆率、真人 push 用量、Flex/postback。
+
+### 已知限制
+
+- 每渠道單一 inbox（MVP；identity 表無 inbox 維度，第二個同渠道 inbox 建立時擋下）。
+- LINE 群組/room 不支援（決策）；Telegram 群組/channel、Messenger IG DM 不支援。
+- 前端「新建對話」只有 email/WhatsApp tab；telegram/messenger/line 後端可建對話（聯絡人須已有該渠道 identity），但 UI 未開放主動發起。
+- WhatsApp interactive 卡片 renderer 未做（完整版）；卡片在 email/livechat 降級為 fallback 文字。
+- 單實例部署假設（in-process locks/queues）。
+- i18n 新渠道文案只有 en-US，其他語系 fallback。
+- 測試略過（決策）：無 unit/e2e 覆蓋新渠道，靠 build + live 驗證把關。
+
+### Dependabot 警示（2026-12-15 實查，open 5 個）
+
+全部為 upstream 既有依賴（fork 里程碑 commit 未動 go.mod/package.json/pnpm-lock.yaml），本輪未修、未大升級，交每日巡查/另案處理：
+
+| # | 嚴重度 | 套件 | 範圍 | 修復版 | 備註 |
+|---|---|---|---|---|---|
+| 1、2 | high | npm `zod` | < 4.6.6 | 4.6.6 | 現行 `^3.24.1`，修復需大版 3→4 另案評估（package.json 與 pnpm-lock.yaml 各一警示） |
+| 3 | medium | npm `postcss-selector-parser` | < 6.1.5 | 6.1.5 | transitive（pnpm-lock.yaml） |
+| 4 | medium | npm `glob` | <= 14.0.5 | 14.0.6 | transitive（pnpm-lock.yaml） |
+| 5 | low | go `github.com/disintegration/imaging` | <= 1.6.2 | 無 | 無修復版，crafted TIFF crash |

@@ -74,6 +74,18 @@
             {{ $t('globals.terms.learnMore') }}
           </a>
         </div>
+        <div class="space-y-1">
+          <p class="text-sm font-medium text-foreground">{{ $t('globals.terms.telegram') }}</p>
+          <p class="ui-description">{{ $t('admin.inbox.help.telegram') }}</p>
+        </div>
+        <div class="space-y-1">
+          <p class="text-sm font-medium text-foreground">{{ $t('globals.terms.messenger') }}</p>
+          <p class="ui-description">{{ $t('admin.inbox.help.messenger') }}</p>
+        </div>
+        <div class="space-y-1">
+          <p class="text-sm font-medium text-foreground">{{ $t('globals.terms.line') }}</p>
+          <p class="ui-description">{{ $t('admin.inbox.help.line') }}</p>
+        </div>
       </div>
     </template>
   </AdminSplitLayout>
