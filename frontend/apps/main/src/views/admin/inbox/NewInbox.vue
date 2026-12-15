@@ -46,6 +46,14 @@
           :isNewForm="true"
         />
       </div>
+      <div v-else-if="selectedChannel === 'telegram'">
+        <TelegramInboxForm
+          :initial-values="{}"
+          :submitForm="submitTelegramForm"
+          :isLoading="isLoading"
+          :isNewForm="true"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -57,11 +65,13 @@ import { useRouter } from 'vue-router'
 import { CustomBreadcrumb } from '@shared-ui/components/ui/breadcrumb/index.js'
 import { Mail, MessageCircle } from 'lucide-vue-next'
 import WhatsAppIcon from '@main/components/icons/WhatsAppIcon.vue'
+import TelegramIcon from '@main/components/icons/TelegramIcon.vue'
 import MenuCard from '@main/components/layout/MenuCard.vue'
 import FormGrid from '@shared-ui/components/FormGrid.vue'
 import EmailInboxForm from '@/features/admin/inbox/EmailInboxForm.vue'
 import LivechatInboxForm from '@/features/admin/inbox/LivechatInboxForm.vue'
 import WhatsAppInboxForm from '@/features/admin/inbox/WhatsAppInboxForm.vue'
+import TelegramInboxForm from '@/features/admin/inbox/TelegramInboxForm.vue'
 import api from '@/api'
 import { EMITTER_EVENTS } from '@/constants/emitterEvents.js'
 import { useEmitter } from '@/composables/useEmitter'
@@ -97,6 +107,10 @@ const selectWhatsAppChannel = () => {
   selectChannel('whatsapp')
 }
 
+const selectTelegramChannel = () => {
+  selectChannel('telegram')
+}
+
 const channels = [
   {
     title: t('globals.terms.email'),
@@ -115,6 +129,13 @@ const channels = [
     subTitle: t('admin.inbox.help.whatsapp'),
     onClick: selectWhatsAppChannel,
     icon: WhatsAppIcon,
+    badge: t('globals.terms.beta')
+  },
+  {
+    title: t('globals.terms.telegram'),
+    subTitle: t('admin.inbox.help.telegram'),
+    onClick: selectTelegramChannel,
+    icon: TelegramIcon,
     badge: t('globals.terms.beta')
   }
 ]
@@ -173,6 +194,19 @@ const submitWhatsAppForm = (values) => {
     name: values.name,
     from: values.from,
     channel: 'whatsapp',
+    enabled: values.enabled ?? true,
+    csat_enabled: values.csat_enabled ?? false,
+    prompt_tags_on_reply: values.prompt_tags_on_reply ?? false,
+    reopen_window_hours: values.reopen_window_hours ?? 0,
+    config: values.config
+  }
+  createInbox(payload)
+}
+
+const submitTelegramForm = (values) => {
+  const payload = {
+    name: values.name,
+    channel: 'telegram',
     enabled: values.enabled ?? true,
     csat_enabled: values.csat_enabled ?? false,
     prompt_tags_on_reply: values.prompt_tags_on_reply ?? false,

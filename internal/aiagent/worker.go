@@ -354,7 +354,7 @@ func (m *Manager) handle(ctx context.Context, convID int) {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	stopTyping := m.keepTyping(conv.UUID)
+	stopTyping := m.keepTyping(conv)
 	answer, err := m.ai.RunAgentWithTools(runCtx, systemPrompt, history, m.maxSteps, tctx, assistant.ToolIDs, false, false, tools)
 	stopTyping()
 	// A human agent may have taken over or resolved the conversation mid-run; if so, drop this
@@ -449,8 +449,13 @@ func (m *Manager) resolve(conv cmodels.Conversation, assistant models.Assistant)
 }
 
 // keepTyping re-broadcasts typing until the returned stop func runs; the widget clears the indicator 5s after the last event.
-func (m *Manager) keepTyping(conversationUUID string) func() {
+// Telegram conversations get the Bot API "typing" chat action instead.
+func (m *Manager) keepTyping(conv cmodels.Conversation) func() {
+	conversationUUID := conv.UUID
 	m.convo.BroadcastTypingToWidgetClientsOnly(conversationUUID, true)
+	if conv.InboxChannel == inbox.ChannelTelegram {
+		go m.convo.SendTelegramTyping(conversationUUID)
+	}
 	stop := make(chan struct{})
 	go func() {
 		t := time.NewTicker(typingRefreshInterval)
@@ -461,6 +466,9 @@ func (m *Manager) keepTyping(conversationUUID string) func() {
 				return
 			case <-t.C:
 				m.convo.BroadcastTypingToWidgetClientsOnly(conversationUUID, true)
+				if conv.InboxChannel == inbox.ChannelTelegram {
+					go m.convo.SendTelegramTyping(conversationUUID)
+				}
 			}
 		}
 	}()

@@ -2009,6 +2009,16 @@ func (m *Manager) SendCSATReply(actorUserID int, conversation models.Conversatio
 		return m.sendWhatsAppCSAT(actorUserID, conversation, csatResp.UUID, m.csatStore.MakePublicURL(appRootURL, csatResp.UUID))
 	}
 
+	// 888crm: Telegram CSAT is off by default; when explicitly enabled it
+	// goes out as a link message (no rating buttons).
+	if inb.Channel == inbox.ChannelTelegram {
+		appRootURL, err := m.settingsStore.GetAppRootURL()
+		if err != nil {
+			return envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
+		}
+		return m.sendTelegramCSAT(actorUserID, conversation, csatResp.UUID, m.csatStore.MakePublicURL(appRootURL, csatResp.UUID))
+	}
+
 	meta := map[string]any{
 		"is_csat":      true,
 		"is_automated": true,

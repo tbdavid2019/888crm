@@ -332,7 +332,7 @@ func (m *Manager) RenderMessageInTemplate(channel string, message *models.Messag
 			m.lo.Error("could not render email content using template", "id", message.ID, "error", err)
 			return fmt.Errorf("could not render email content using template: %w", err)
 		}
-	case inbox.ChannelLiveChat, inbox.ChannelWhatsApp:
+	case inbox.ChannelLiveChat, inbox.ChannelWhatsApp, inbox.ChannelTelegram:
 		m.RenderArticleReferences(message)
 		return nil
 	default:
@@ -697,6 +697,13 @@ func (m *Manager) QueueReply(media []mmodels.Media, inboxID, senderID, contactID
 		// A rendered template body is plain text. Storing it as HTML drops its line breaks in the timeline.
 		if isWhatsAppTemplate {
 			contentType = models.ContentTypeText
+		}
+	case inbox.ChannelTelegram:
+		if len(media) > 10 {
+			return models.Message{}, envelope.NewError(envelope.InputError, m.i18n.T("conversation.telegram.error.tooManyAttachments"), nil)
+		}
+		if _, err := m.prepareTelegramOutbound(inboxRecord, conversationUUID, content, len(media) > 0, metaMap); err != nil {
+			return models.Message{}, err
 		}
 	}
 

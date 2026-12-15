@@ -16,6 +16,7 @@ import (
 	cmodels "github.com/abhinavxd/libredesk/internal/conversation/models"
 	"github.com/abhinavxd/libredesk/internal/countries"
 	"github.com/abhinavxd/libredesk/internal/envelope"
+	telegramChannel "github.com/abhinavxd/libredesk/internal/inbox/channel/telegram"
 	whatsappChannel "github.com/abhinavxd/libredesk/internal/inbox/channel/whatsapp"
 	"github.com/abhinavxd/libredesk/internal/stringutil"
 	umodels "github.com/abhinavxd/libredesk/internal/user/models"
@@ -914,6 +915,20 @@ func handleCreateConversation(r *fastglue.Request) error {
 		if err != nil {
 			return sendErrorEnvelope(r, err)
 		}
+	case telegramChannel.ChannelTelegram:
+		// A bot cannot message a user who never started it: the contact
+		// must already exist with a telegram identity.
+		if _, err := app.user.GetContactOrVisitor(req.ContactID, ""); err != nil {
+			return sendErrorEnvelope(r, err)
+		}
+		identity, err := app.user.GetChannelIdentity(req.ContactID, telegramChannel.ChannelTelegram)
+		if err != nil {
+			return sendErrorEnvelope(r, err)
+		}
+		if identity == "" {
+			return sendErrorEnvelope(r, envelope.NewError(envelope.InputError, app.i18n.T("conversation.telegram.error.contactNoTelegram"), nil))
+		}
+		contactID = req.ContactID
 	default:
 		contact := umodels.User{
 			Email:            null.StringFrom(req.Email),
@@ -942,7 +957,7 @@ func handleCreateConversation(r *fastglue.Request) error {
 	}
 
 	subject, appendRefNum := req.Subject, true
-	if channel == whatsappChannel.ChannelWhatsApp {
+	if channel == whatsappChannel.ChannelWhatsApp || channel == telegramChannel.ChannelTelegram {
 		subject, appendRefNum = "", false
 		// A contact gets one open WhatsApp conversation per inbox. The lock keeps an incoming message from creating one between this check and the create below.
 		defer lockWhatsAppConversation(contactID, req.InboxID)()
@@ -953,10 +968,10 @@ func handleCreateConversation(r *fastglue.Request) error {
 			if accessErr != nil {
 				return sendErrorEnvelope(r, accessErr)
 			}
-			messageKey := "conversation.whatsapp.error.conversationExistsNoAccess"
+			messageKey := "conversation." + channel + ".error.conversationExistsNoAccess"
 			var data map[string]any
 			if accessibleUUID != "" {
-				messageKey = "conversation.whatsapp.error.conversationExists"
+				messageKey = "conversation." + channel + ".error.conversationExists"
 				data = map[string]any{"conversation_uuid": accessibleUUID}
 			}
 			return sendErrorEnvelope(r, envelope.NewError(envelope.ConflictError, app.i18n.T(messageKey), data))
@@ -1005,6 +1020,9 @@ func handleCreateConversation(r *fastglue.Request) error {
 			meta["whatsapp_template_params"] = req.WhatsAppTemplateParams
 		}
 		_, sendErr = app.conversation.QueueReply(media, req.InboxID, auser.ID, contactID, conversationUUID, "" /** content **/, nil /** to **/, nil /** cc **/, nil /** bcc **/, "" /** sendFrom **/, meta)
+	case channel == telegramChannel.ChannelTelegram:
+		content := app.conversation.RenderStaffTemplate(conversationUUID, auser.ID, req.Content)
+		_, sendErr = app.conversation.QueueReply(media, req.InboxID, auser.ID, contactID, conversationUUID, content, nil, nil, nil, "", map[string]any{})
 	case req.Initiator == umodels.UserTypeAgent:
 		content := app.conversation.RenderStaffTemplate(conversationUUID, auser.ID, req.Content)
 		_, sendErr = app.conversation.QueueReply(media, req.InboxID, auser.ID, contactID, conversationUUID, content, to, req.CC, req.BCC, req.SendFrom, map[string]any{} /** meta **/)
@@ -1084,6 +1102,13 @@ func validateCreateConversationRequest(req createConversationRequest, app *App) 
 	}
 
 	switch inbox.Channel {
+	case telegramChannel.ChannelTelegram:
+		if req.ContactID <= 0 {
+			return "", envelope.NewError(envelope.InputError, app.i18n.Ts("globals.messages.required", "name", "`contact_id`"), nil)
+		}
+		if req.Content == "" && len(req.Attachments) == 0 {
+			return "", envelope.NewError(envelope.InputError, app.i18n.Ts("globals.messages.required", "name", "`content`"), nil)
+		}
 	case whatsappChannel.ChannelWhatsApp:
 		if req.WhatsAppTemplateID <= 0 {
 			return "", envelope.NewError(envelope.InputError, app.i18n.Ts("globals.messages.required", "name", "`whatsapp_template_id`"), nil)

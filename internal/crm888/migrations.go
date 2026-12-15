@@ -77,6 +77,13 @@ CREATE TABLE IF NOT EXISTS card_actions (
 CREATE INDEX IF NOT EXISTS index_card_actions_on_conversation_id ON card_actions(conversation_id);
 ALTER TABLE ai_assistants ADD COLUMN IF NOT EXISTS send_card_enabled BOOLEAN NOT NULL DEFAULT false;`,
 	},
+	{
+		id: "0003_telegram_channel",
+		// Enum value only; inbox config/identity/message storage reuse
+		// existing tables. IF NOT EXISTS keeps it idempotent against
+		// schema.sql fresh installs (which dual-write the value).
+		ddl: `ALTER TYPE channels ADD VALUE IF NOT EXISTS 'telegram'`,
+	},
 }
 
 // RunMigrations applies any pending fork migrations. It is safe to call on

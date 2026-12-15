@@ -6,4 +6,4 @@
 - [x] 5. AI send_card tool (0.5d)
 - [ ] 6. LINE Flex renderer (1–1.5d, with line-oa-channel)
 - [ ] 7. Messenger generic renderer (0.5–1d, with messenger-channel)
-- [ ] 8. Telegram inline keyboard renderer (0.5–1d, with telegram-channel)
+- [x] 8. Telegram inline keyboard renderer (0.5–1d, with telegram-channel)
