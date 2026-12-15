@@ -420,6 +420,11 @@ func initHandlers(g *fastglue.Fastglue, hub *ws.Hub) {
 	// Telegram (888crm). Secret-token header is verified in the handler.
 	g.POST("/webhooks/telegram/{inbox_id}", handleTelegramWebhookEvent)
 
+	// Messenger (888crm). GET hub.challenge handshake + POST
+	// X-Hub-Signature-256 app-secret verification in the handlers.
+	g.GET("/webhooks/messenger/{inbox_id}", rateLimit(handleMessengerWebhookVerify, "public"))
+	g.POST("/webhooks/messenger/{inbox_id}", handleMessengerWebhookEvent)
+
 	g.GET("/api/v1/whatsapp/contacts/{contact_id}/open-conversation", perm(handleGetWhatsAppOpenConversation, "conversations:read"))
 
 	// WhatsApp templates.

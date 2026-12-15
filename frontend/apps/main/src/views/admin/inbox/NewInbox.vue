@@ -46,6 +46,14 @@
           :isNewForm="true"
         />
       </div>
+      <div v-else-if="selectedChannel === 'messenger'">
+        <MessengerInboxForm
+          :initial-values="{}"
+          :submitForm="submitMessengerForm"
+          :isLoading="isLoading"
+          :isNewForm="true"
+        />
+      </div>
       <div v-else-if="selectedChannel === 'telegram'">
         <TelegramInboxForm
           :initial-values="{}"
@@ -66,12 +74,14 @@ import { CustomBreadcrumb } from '@shared-ui/components/ui/breadcrumb/index.js'
 import { Mail, MessageCircle } from 'lucide-vue-next'
 import WhatsAppIcon from '@main/components/icons/WhatsAppIcon.vue'
 import TelegramIcon from '@main/components/icons/TelegramIcon.vue'
+import MessengerIcon from '@main/components/icons/MessengerIcon.vue'
 import MenuCard from '@main/components/layout/MenuCard.vue'
 import FormGrid from '@shared-ui/components/FormGrid.vue'
 import EmailInboxForm from '@/features/admin/inbox/EmailInboxForm.vue'
 import LivechatInboxForm from '@/features/admin/inbox/LivechatInboxForm.vue'
 import WhatsAppInboxForm from '@/features/admin/inbox/WhatsAppInboxForm.vue'
 import TelegramInboxForm from '@/features/admin/inbox/TelegramInboxForm.vue'
+import MessengerInboxForm from '@/features/admin/inbox/MessengerInboxForm.vue'
 import api from '@/api'
 import { EMITTER_EVENTS } from '@/constants/emitterEvents.js'
 import { useEmitter } from '@/composables/useEmitter'
@@ -111,6 +121,10 @@ const selectTelegramChannel = () => {
   selectChannel('telegram')
 }
 
+const selectMessengerChannel = () => {
+  selectChannel('messenger')
+}
+
 const channels = [
   {
     title: t('globals.terms.email'),
@@ -136,6 +150,13 @@ const channels = [
     subTitle: t('admin.inbox.help.telegram'),
     onClick: selectTelegramChannel,
     icon: TelegramIcon,
+    badge: t('globals.terms.beta')
+  },
+  {
+    title: t('globals.terms.messenger'),
+    subTitle: t('admin.inbox.help.messenger'),
+    onClick: selectMessengerChannel,
+    icon: MessengerIcon,
     badge: t('globals.terms.beta')
   }
 ]
@@ -194,6 +215,19 @@ const submitWhatsAppForm = (values) => {
     name: values.name,
     from: values.from,
     channel: 'whatsapp',
+    enabled: values.enabled ?? true,
+    csat_enabled: values.csat_enabled ?? false,
+    prompt_tags_on_reply: values.prompt_tags_on_reply ?? false,
+    reopen_window_hours: values.reopen_window_hours ?? 0,
+    config: values.config
+  }
+  createInbox(payload)
+}
+
+const submitMessengerForm = (values) => {
+  const payload = {
+    name: values.name,
+    channel: 'messenger',
     enabled: values.enabled ?? true,
     csat_enabled: values.csat_enabled ?? false,
     prompt_tags_on_reply: values.prompt_tags_on_reply ?? false,

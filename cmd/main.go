@@ -47,6 +47,7 @@ import (
 	"github.com/abhinavxd/libredesk/internal/importer"
 	"github.com/abhinavxd/libredesk/internal/inbox"
 	"github.com/abhinavxd/libredesk/internal/media"
+	"github.com/abhinavxd/libredesk/internal/messenger"
 	"github.com/abhinavxd/libredesk/internal/oidc"
 	"github.com/abhinavxd/libredesk/internal/ratelimit"
 	"github.com/abhinavxd/libredesk/internal/role"
@@ -100,59 +101,62 @@ const (
 
 // App is the global app context which is passed and injected in the http handlers.
 type App struct {
-	proactive           *proactive.Manager
-	ctx                 context.Context
-	fs                  stuffbin.FileSystem
-	consts              atomic.Value
-	auth                *auth_.Auth
-	sessionsMu          sync.RWMutex
-	authz               *authz.Enforcer
-	i18n                *i18n.I18n
-	lo                  *logf.Logger
-	oidc                *oidc.Manager
-	media               *media.Manager
-	setting             *setting.Manager
-	role                *role.Manager
-	user                *user.Manager
-	team                *team.Manager
-	status              *status.Manager
-	priority            *priority.Manager
-	tag                 *tag.Manager
-	inbox               *inbox.Manager
-	tmpl                *template.Manager
-	macro               *macro.Manager
-	conversation        *conversation.Manager
-	automation          *automation.Engine
-	businessHours       *businesshours.Manager
-	sla                 *sla.Manager
-	csat                *csat.Manager
-	view                *view.Manager
-	ai                  *ai.Manager
-	aiAgent             *aiagent.Manager
-	cardStore           *cardmsg.Store
-	helpcenter          *helpcenter.Manager
-	search              *search.Manager
-	activityLog         *activitylog.Manager
-	notifier            *notifier.Service
-	userNotification    *notifier.UserNotificationManager
-	notificationPref    *notifier.PreferenceManager
-	pushNotification    *notifier.PushManager
-	customAttribute     *customAttribute.Manager
-	report              *report.Manager
-	webhook             *webhook.Manager
-	contextLink         *contextlink.Manager
-	rateLimit           *ratelimit.Limiter
-	clientIPHeader      string
-	redis               *redis.Client
-	db                  *sqlx.DB
-	importer            *importer.Importer
-	whatsappTemplate    *whatsappTemplate.Manager
-	whatsappClient      *whatsappapi.Client
-	whatsappIngester    atomic.Pointer[WhatsAppIngester]
-	whatsappIngesterMu  sync.Mutex
-	telegramClient      *telegram.Client
-	telegramIngesterPtr atomic.Pointer[TelegramIngester]
-	telegramIngesterMu  sync.Mutex
+	proactive            *proactive.Manager
+	ctx                  context.Context
+	fs                   stuffbin.FileSystem
+	consts               atomic.Value
+	auth                 *auth_.Auth
+	sessionsMu           sync.RWMutex
+	authz                *authz.Enforcer
+	i18n                 *i18n.I18n
+	lo                   *logf.Logger
+	oidc                 *oidc.Manager
+	media                *media.Manager
+	setting              *setting.Manager
+	role                 *role.Manager
+	user                 *user.Manager
+	team                 *team.Manager
+	status               *status.Manager
+	priority             *priority.Manager
+	tag                  *tag.Manager
+	inbox                *inbox.Manager
+	tmpl                 *template.Manager
+	macro                *macro.Manager
+	conversation         *conversation.Manager
+	automation           *automation.Engine
+	businessHours        *businesshours.Manager
+	sla                  *sla.Manager
+	csat                 *csat.Manager
+	view                 *view.Manager
+	ai                   *ai.Manager
+	aiAgent              *aiagent.Manager
+	cardStore            *cardmsg.Store
+	helpcenter           *helpcenter.Manager
+	search               *search.Manager
+	activityLog          *activitylog.Manager
+	notifier             *notifier.Service
+	userNotification     *notifier.UserNotificationManager
+	notificationPref     *notifier.PreferenceManager
+	pushNotification     *notifier.PushManager
+	customAttribute      *customAttribute.Manager
+	report               *report.Manager
+	webhook              *webhook.Manager
+	contextLink          *contextlink.Manager
+	rateLimit            *ratelimit.Limiter
+	clientIPHeader       string
+	redis                *redis.Client
+	db                   *sqlx.DB
+	importer             *importer.Importer
+	whatsappTemplate     *whatsappTemplate.Manager
+	whatsappClient       *whatsappapi.Client
+	whatsappIngester     atomic.Pointer[WhatsAppIngester]
+	whatsappIngesterMu   sync.Mutex
+	telegramClient       *telegram.Client
+	telegramIngesterPtr  atomic.Pointer[TelegramIngester]
+	telegramIngesterMu   sync.Mutex
+	messengerClient      *messenger.Client
+	messengerIngesterPtr atomic.Pointer[MessengerIngester]
+	messengerIngesterMu  sync.Mutex
 	// Inbox IDs whose provider credentials were recently rejected, keyed to the last error time.
 	inboxAuthErrors sync.Map
 	wsHub           *ws.Hub
@@ -374,6 +378,7 @@ func main() {
 		userNotification: userNotification,
 		whatsappClient:   waClient,
 		telegramClient:   telegram.New(),
+		messengerClient:  messenger.New(lo),
 		whatsappTemplate: waTemplates,
 		notificationPref: notificationPreference,
 		pushNotification: pushNotification,
@@ -387,6 +392,9 @@ func main() {
 	}
 	if err := ensureTelegramIngester(app); err != nil {
 		app.lo.Error("error starting telegram ingester, inbound telegram messages will not be processed", "error", err)
+	}
+	if err := ensureMessengerIngester(app); err != nil {
+		app.lo.Error("error starting messenger ingester, inbound messenger messages will not be processed", "error", err)
 	}
 
 	startInboxes(ctx, inbox, conversation, user, conversation.SignAvatarURL, waClient, conversation, makeInboxAuthStatusHook(app))

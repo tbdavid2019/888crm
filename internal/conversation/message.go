@@ -332,7 +332,7 @@ func (m *Manager) RenderMessageInTemplate(channel string, message *models.Messag
 			m.lo.Error("could not render email content using template", "id", message.ID, "error", err)
 			return fmt.Errorf("could not render email content using template: %w", err)
 		}
-	case inbox.ChannelLiveChat, inbox.ChannelWhatsApp, inbox.ChannelTelegram:
+	case inbox.ChannelLiveChat, inbox.ChannelWhatsApp, inbox.ChannelTelegram, inbox.ChannelMessenger:
 		m.RenderArticleReferences(message)
 		return nil
 	default:
@@ -703,6 +703,10 @@ func (m *Manager) QueueReply(media []mmodels.Media, inboxID, senderID, contactID
 			return models.Message{}, envelope.NewError(envelope.InputError, m.i18n.T("conversation.telegram.error.tooManyAttachments"), nil)
 		}
 		if _, err := m.prepareTelegramOutbound(inboxRecord, conversationUUID, content, len(media) > 0, metaMap); err != nil {
+			return models.Message{}, err
+		}
+	case inbox.ChannelMessenger:
+		if _, err := m.prepareMessengerOutbound(inboxRecord, senderID, conversationUUID, content, len(media) > 0, metaMap); err != nil {
 			return models.Message{}, err
 		}
 	}

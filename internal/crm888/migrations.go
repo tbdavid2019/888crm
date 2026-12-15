@@ -84,6 +84,13 @@ ALTER TABLE ai_assistants ADD COLUMN IF NOT EXISTS send_card_enabled BOOLEAN NOT
 		// schema.sql fresh installs (which dual-write the value).
 		ddl: `ALTER TYPE channels ADD VALUE IF NOT EXISTS 'telegram'`,
 	},
+	{
+		id: "0004_messenger_channel",
+		// Enum value only; inbox config/identity/message storage reuse
+		// existing tables. IF NOT EXISTS keeps it idempotent against
+		// schema.sql fresh installs (which dual-write the value).
+		ddl: `ALTER TYPE channels ADD VALUE IF NOT EXISTS 'messenger'`,
+	},
 }
 
 // RunMigrations applies any pending fork migrations. It is safe to call on

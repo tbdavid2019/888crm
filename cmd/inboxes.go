@@ -18,6 +18,7 @@ import (
 	"github.com/abhinavxd/libredesk/internal/inbox/channel/email"
 	"github.com/abhinavxd/libredesk/internal/inbox/channel/email/oauth"
 	"github.com/abhinavxd/libredesk/internal/inbox/channel/livechat"
+	messengerChannel "github.com/abhinavxd/libredesk/internal/inbox/channel/messenger"
 	telegramChannel "github.com/abhinavxd/libredesk/internal/inbox/channel/telegram"
 	whatsappChannel "github.com/abhinavxd/libredesk/internal/inbox/channel/whatsapp"
 	imodels "github.com/abhinavxd/libredesk/internal/inbox/models"
@@ -107,6 +108,12 @@ func setComputedInboxFieldsWithRoot(app *App, inb *imodels.Inbox, rootURL string
 	_, inb.TokenInvalid = app.inboxAuthErrors.Load(inb.ID)
 	if inb.Channel == telegramChannel.ChannelTelegram {
 		if url := telegramCallbackURLFromRoot(rootURL, inb.ID); url != "" {
+			inb.WebhookURL = url
+		}
+		return
+	}
+	if inb.Channel == messengerChannel.ChannelMessenger {
+		if url := messengerCallbackURLFromRoot(rootURL, inb.ID); url != "" {
 			inb.WebhookURL = url
 		}
 		return
@@ -214,6 +221,12 @@ func handleCreateInbox(r *fastglue.Request) error {
 	if err := validateTelegramCredentials(r, app, &inbox); err != nil {
 		return sendErrorEnvelope(r, err)
 	}
+	if err := validateSingleMessengerInbox(app, inbox); err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	if err := validateMessengerCredentials(r, app, &inbox); err != nil {
+		return sendErrorEnvelope(r, err)
+	}
 
 	createdInbox, err := app.inbox.Create(inbox)
 	if err != nil {
@@ -230,6 +243,9 @@ func handleCreateInbox(r *fastglue.Request) error {
 	}
 	if createdInbox.Channel == telegramChannel.ChannelTelegram {
 		go postSaveTelegramTasks(app, createdInbox.ID)
+	}
+	if createdInbox.Channel == messengerChannel.ChannelMessenger {
+		go postSaveMessengerTasks(app, createdInbox.ID)
 	}
 
 	// Clear passwords before returning.
@@ -268,7 +284,7 @@ func handleUpdateInbox(r *fastglue.Request) error {
 	}
 
 	// Credentials arrive masked. The check must run on the merged config, before anything is persisted.
-	if inbox.Channel == whatsappChannel.ChannelWhatsApp || inbox.Channel == telegramChannel.ChannelTelegram {
+	if inbox.Channel == whatsappChannel.ChannelWhatsApp || inbox.Channel == telegramChannel.ChannelTelegram || inbox.Channel == messengerChannel.ChannelMessenger {
 		previous, err := app.inbox.GetDBRecord(id)
 		if err != nil {
 			return sendErrorEnvelope(r, err)
@@ -282,6 +298,9 @@ func handleUpdateInbox(r *fastglue.Request) error {
 			return sendErrorEnvelope(r, err)
 		}
 		if err := validateTelegramCredentials(r, app, &inbox); err != nil {
+			return sendErrorEnvelope(r, err)
+		}
+		if err := validateMessengerCredentials(r, app, &inbox); err != nil {
 			return sendErrorEnvelope(r, err)
 		}
 	}
@@ -301,6 +320,9 @@ func handleUpdateInbox(r *fastglue.Request) error {
 	}
 	if updatedInbox.Channel == telegramChannel.ChannelTelegram {
 		go postSaveTelegramTasks(app, id)
+	}
+	if updatedInbox.Channel == messengerChannel.ChannelMessenger {
+		go postSaveMessengerTasks(app, id)
 	}
 
 	// Clear passwords before returning.
@@ -336,6 +358,9 @@ func handleToggleInbox(r *fastglue.Request) error {
 	if toggledInbox.Channel == telegramChannel.ChannelTelegram {
 		go postSaveTelegramTasks(app, id)
 	}
+	if toggledInbox.Channel == messengerChannel.ChannelMessenger {
+		go postSaveMessengerTasks(app, id)
+	}
 
 	// Clear passwords before returning
 	if err := toggledInbox.ClearPasswords(); err != nil {
@@ -367,6 +392,9 @@ func handleDeleteInbox(r *fastglue.Request) error {
 	}
 	if recErr == nil && deleted.Channel == telegramChannel.ChannelTelegram {
 		go deleteTelegramWebhookOnDelete(app, deleted)
+	}
+	if recErr == nil && deleted.Channel == messengerChannel.ChannelMessenger {
+		go deleteMessengerWebhookOnDelete(app, deleted)
 	}
 	return r.SendEnvelope(true)
 }
@@ -553,6 +581,30 @@ func validateInbox(app *App, inbox imodels.Inbox, isUpdate bool) error {
 			}
 			if cfg.SecretToken == "" {
 				return envelope.NewError(envelope.InputError, app.i18n.Ts("globals.messages.required", "name", "`secret_token`"), nil)
+			}
+		}
+	}
+
+	// Validate messenger-specific configuration (888crm). CSAT defaults
+	// off for new messenger inboxes in the form; nothing forces it here.
+	if inbox.Channel == messengerChannel.ChannelMessenger {
+		var cfg messengerChannel.Config
+		if err := json.Unmarshal(inbox.Config, &cfg); err != nil {
+			return envelope.NewError(envelope.InputError, app.i18n.T("admin.inbox.messenger.error.invalidConfig"), nil)
+		}
+		if cfg.PageID == "" {
+			return envelope.NewError(envelope.InputError, app.i18n.Ts("globals.messages.required", "name", "`page_id`"), nil)
+		}
+		if cfg.WebhookVerifyToken == "" {
+			return envelope.NewError(envelope.InputError, app.i18n.Ts("globals.messages.required", "name", "`webhook_verify_token`"), nil)
+		}
+		// On edit secrets arrive masked/empty and the config merge restores them.
+		if !isUpdate {
+			if cfg.PageAccessToken == "" {
+				return envelope.NewError(envelope.InputError, app.i18n.Ts("globals.messages.required", "name", "`page_access_token`"), nil)
+			}
+			if cfg.AppSecret == "" {
+				return envelope.NewError(envelope.InputError, app.i18n.Ts("globals.messages.required", "name", "`app_secret`"), nil)
 			}
 		}
 	}
@@ -822,6 +874,24 @@ func trimInboxFields(inb *imodels.Inbox) error {
 			return err
 		}
 		trimEmailConfig(&cfg)
+		trimmedConfig, err := json.Marshal(cfg)
+		if err != nil {
+			return err
+		}
+		inb.Config = trimmedConfig
+	}
+
+	if inb.Channel == messengerChannel.ChannelMessenger && len(inb.Config) > 0 {
+		var cfg messengerChannel.Config
+		if err := json.Unmarshal(inb.Config, &cfg); err != nil {
+			return err
+		}
+		cfg.PageID = strings.TrimSpace(cfg.PageID)
+		cfg.AppID = strings.TrimSpace(cfg.AppID)
+		cfg.PageAccessToken = strings.TrimSpace(cfg.PageAccessToken)
+		cfg.AppSecret = strings.TrimSpace(cfg.AppSecret)
+		cfg.WebhookVerifyToken = strings.TrimSpace(cfg.WebhookVerifyToken)
+		cfg.APIVersion = strings.TrimSpace(cfg.APIVersion)
 		trimmedConfig, err := json.Marshal(cfg)
 		if err != nil {
 			return err

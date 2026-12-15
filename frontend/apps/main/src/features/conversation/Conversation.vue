@@ -102,6 +102,7 @@
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
       <MessageList class="min-h-0 flex-1 overflow-y-auto" />
       <WhatsAppComposer v-if="isWhatsAppChannel && canCompose" />
+      <MessengerComposer v-else-if="isMessengerChannel && canCompose" />
       <ReplyBox v-else-if="canCompose" />
     </div>
   </div>
@@ -131,7 +132,9 @@ import { Button } from '@shared-ui/components/ui/button'
 import MessageList from '@/features/conversation/message/MessageList.vue'
 import ReplyBox from './ReplyBox.vue'
 import WhatsAppComposer from './WhatsAppComposer.vue'
+import MessengerComposer from './MessengerComposer.vue'
 import { WHATSAPP_CHANNEL } from '@main/features/conversation/whatsappTemplate'
+import { MESSENGER_CHANNEL } from '@main/features/conversation/messengerWindow'
 import { EMITTER_EVENTS, CONVERSATION_ACTIONS } from '@main/constants/emitterEvents.js'
 import { useCommandPalette } from '@main/features/command/useCommandPalette'
 import { SNOOZE_COMMAND } from '@main/features/command/providers/useConversationCommands'
@@ -195,6 +198,9 @@ const downloadTranscript = async (format = 'txt') => {
 
 const isWhatsAppChannel = computed(
   () => conversationStore.current?.inbox_channel === WHATSAPP_CHANNEL
+)
+const isMessengerChannel = computed(
+  () => conversationStore.current?.inbox_channel === MESSENGER_CHANNEL
 )
 
 const isSummarizing = ref(false)

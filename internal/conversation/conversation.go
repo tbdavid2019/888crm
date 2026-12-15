@@ -2019,6 +2019,17 @@ func (m *Manager) SendCSATReply(actorUserID int, conversation models.Conversatio
 		return m.sendTelegramCSAT(actorUserID, conversation, csatResp.UUID, m.csatStore.MakePublicURL(appRootURL, csatResp.UUID))
 	}
 
+	// 888crm: Messenger CSAT is off by default; when explicitly enabled
+	// it goes out as a link message, and the prepare layer blocks it
+	// outside the 24-hour window (CSAT never carries a tag).
+	if inb.Channel == inbox.ChannelMessenger {
+		appRootURL, err := m.settingsStore.GetAppRootURL()
+		if err != nil {
+			return envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
+		}
+		return m.sendMessengerCSAT(actorUserID, conversation, csatResp.UUID, m.csatStore.MakePublicURL(appRootURL, csatResp.UUID))
+	}
+
 	meta := map[string]any{
 		"is_csat":      true,
 		"is_automated": true,

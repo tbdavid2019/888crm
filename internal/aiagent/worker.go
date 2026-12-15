@@ -456,6 +456,9 @@ func (m *Manager) keepTyping(conv cmodels.Conversation) func() {
 	if conv.InboxChannel == inbox.ChannelTelegram {
 		go m.convo.SendTelegramTyping(conversationUUID)
 	}
+	if conv.InboxChannel == inbox.ChannelMessenger {
+		go m.convo.SendMessengerTyping(conversationUUID)
+	}
 	stop := make(chan struct{})
 	go func() {
 		t := time.NewTicker(typingRefreshInterval)
@@ -468,6 +471,9 @@ func (m *Manager) keepTyping(conv cmodels.Conversation) func() {
 				m.convo.BroadcastTypingToWidgetClientsOnly(conversationUUID, true)
 				if conv.InboxChannel == inbox.ChannelTelegram {
 					go m.convo.SendTelegramTyping(conversationUUID)
+				}
+				if conv.InboxChannel == inbox.ChannelMessenger {
+					go m.convo.SendMessengerTyping(conversationUUID)
 				}
 			}
 		}
