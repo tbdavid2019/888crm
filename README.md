@@ -1,3 +1,15 @@
+# 888crm
+
+888crm 是基於 [LibreDesk](https://github.com/abhinavxd/libredesk) 的 fork，目標是自用的多渠道客服系統：在 LibreDesk 原有的 email、live chat、WhatsApp 之外，逐步加入 LINE OA、Telegram、FB Messenger，並讓每個 inbox 能綁定不同的 AI persona（ai_assistants）自動回覆、必要時轉真人；卡片訊息（LINE Flex / Messenger generic template / Telegram inline keyboard / WhatsApp interactive）以通用抽象 model 一次設計、各渠道 render。
+
+**感謝原作者**：本專案的基礎——客服 inbox、渠道架構、AI assistant 系統——全部來自原作者 [abhinavxd](https://github.com/abhinavxd) 與 LibreDesk 專案的開源成果，在此致上誠摯感謝。888crm 的新增功能是在這個地基上繼續搭建的。原專案功能、文件與最新發展請見 upstream：https://github.com/abhinavxd/libredesk
+
+- 授權：AGPL-3.0（與 upstream 相同），自用並依授權公開原始碼。
+- 計畫與規格：見 [`docs/888crm-plan.md`](docs/888crm-plan.md) 與 [`openspec/`](openspec/)（OpenSpec 格式的 change 規格）。
+- 以下為 upstream LibreDesk 原始 README 內容，未刪改其實質說明。
+
+---
+
 <a href="https://zerodha.tech"><img src="https://zerodha.tech/static/images/github-badge.svg" align="right" alt="Zerodha Tech Badge" /></a>
 
 <br>

@@ -1,0 +1,6 @@
+# Tasks: Per-inbox persona binding (2–3 person-days)
+- [ ] 1. Migration + model for `ai_assistant_inboxes` (0.5d)
+- [ ] 2. Binding CRUD API + validation (0.5d)
+- [ ] 3. Auto-assign hook in shared conversation path + tests (0.5–1d)
+- [ ] 4. Frontend: inbox form dropdown, assistant form display (0.5d)
+- [ ] 5. Verify: two inboxes, different personas, handoff works (0.5d)

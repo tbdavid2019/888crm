@@ -1,0 +1,7 @@
+# Tasks: Telegram channel (3–5 person-days)
+- [ ] 1. Rebase spike of PR #651, go/no-go decision (0.5d, stop-loss)
+- [ ] 2. Adopt backend subset or write MVP channel (1.5–2.5d)
+- [ ] 3. Webhook secret verification + ingest dedupe tests (0.5d)
+- [ ] 4. Frontend inbox form + icon (0.5d)
+- [ ] 5. Inline keyboard card renderer (0.5–1d)
+- [ ] 6. Verify with real bot: text in/out, persona reply, handoff (0.5d)
